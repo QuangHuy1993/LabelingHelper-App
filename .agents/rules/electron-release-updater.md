@@ -28,17 +28,15 @@ Khi người dùng yêu cầu **"phát hành bản mới"**, **"build và đẩy
    cd "/Users/quanghuy/Desktop/Làm việc/CODE/DataLabel/LabelingHelper-App"
    git add -A && git commit -m "chore(release): vX.Y.Z" && git push origin main
    ```
-2. Tạo GitHub Release `vX.Y.Z` bằng `gh` CLI (kèm `latest-mac.yml`, `latest.yml`, `.blockmap`, `.dmg`, `.zip`, `.exe`) để `electron-updater` tự cập nhật cho toàn bộ người dùng:
+2. Tạo GitHub Release `vX.Y.Z` bằng `gh` CLI (kèm `latest-mac.yml`, `latest.yml`, `.blockmap`, `.dmg`, `.zip`, `.exe` — luôn dùng tên file có dấu gạch ngang `-` khớp chính xác với `url:` trong `latest.yml` / `latest-mac.yml`):
    ```bash
    gh release create vX.Y.Z \
-     "dist-release/Labeling Helper-X.Y.Z-arm64.dmg" \
-     "dist-release/Labeling Helper-X.Y.Z-arm64.dmg.blockmap" \
-     "dist-release/Labeling Helper-X.Y.Z-arm64-mac.zip" \
-     "dist-release/Labeling Helper-X.Y.Z-arm64-mac.zip.blockmap" \
-     "dist-release/Labeling Helper-X.Y.Z.dmg" \
-     "dist-release/Labeling Helper-X.Y.Z-mac.zip" \
-     "dist-release/Labeling Helper Setup X.Y.Z.exe" \
-     "dist-release/Labeling Helper Setup X.Y.Z.exe.blockmap" \
+     "dist-release/Labeling-Helper-X.Y.Z-arm64.dmg" \
+     "dist-release/Labeling-Helper-X.Y.Z-arm64.dmg.blockmap" \
+     "dist-release/Labeling-Helper-X.Y.Z-arm64-mac.zip" \
+     "dist-release/Labeling-Helper-X.Y.Z-arm64-mac.zip.blockmap" \
+     "dist-release/Labeling-Helper-Setup-X.Y.Z.exe" \
+     "dist-release/Labeling-Helper-Setup-X.Y.Z.exe.blockmap" \
      "dist-release/latest-mac.yml" \
      "dist-release/latest.yml" \
      --title "Labeling Helper Desktop vX.Y.Z" \

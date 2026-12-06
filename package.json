@@ -33,13 +33,18 @@
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "build/icon.png",
+      "artifactName": "Labeling-Helper-${version}-${arch}-mac.${ext}",
       "target": [
         { "target": "dmg", "arch": ["arm64"] },
         { "target": "zip", "arch": ["arm64"] }
       ]
     },
+    "dmg": {
+      "artifactName": "Labeling-Helper-${version}-${arch}.${ext}"
+    },
     "win": {
       "icon": "build/icon.png",
+      "artifactName": "Labeling-Helper-Setup-${version}.${ext}",
       "target": [
         { "target": "nsis", "arch": ["x64"] }
       ]
