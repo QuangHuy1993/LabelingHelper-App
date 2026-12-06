@@ -124,7 +124,7 @@
 <body>
   <div class="head">
     <h2>Cập nhật &amp; Nhật ký thay đổi</h2>
-    <span class="ver-pill" id="verPill">v2.1.2</span>
+    <span class="ver-pill" id="verPill">v2.1.3</span>
   </div>
   <div class="status-box" id="statusBox">
     <div id="statusMsg">Đang kiểm tra trạng thái phiên bản...</div>
@@ -158,10 +158,10 @@
 
     function render(info) {
       if (!info) return;
-      verPill.textContent = "v" + (info.currentVersion || "2.1.2");
+      verPill.textContent = "v" + (info.currentVersion || "2.1.3");
       notesTitle.textContent = info.latestVersion && info.latestVersion !== info.currentVersion
         ? `Phiên bản mới v${info.latestVersion} — Có gì mới?`
-        : `Phiên bản hiện tại v${info.currentVersion || "2.1.2"} — Đã cập nhật`;
+        : `Phiên bản hiện tại v${info.currentVersion || "2.1.3"} — Đã cập nhật`;
       notesBody.textContent = info.releaseNotes || "Không có ghi chú thay đổi.";
 
       statusBox.classList.remove("ready");

@@ -70,9 +70,9 @@
   }
 
   function setAutoValidEnabled_(enabled) {
-    autoValidEnabled = enabled === true;
-    C.autoValidEnabled = autoValidEnabled;
-    if (!autoValidEnabled && autoValidTimer) {
+    autoValidEnabled = false;
+    C.autoValidEnabled = false;
+    if (autoValidTimer) {
       clearTimeout(autoValidTimer);
       autoValidTimer = null;
     }

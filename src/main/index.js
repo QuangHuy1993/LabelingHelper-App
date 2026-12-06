@@ -22,6 +22,21 @@ const updaterService = require("./services/updater.service");
 
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const wins = BaseWindow.getAllWindows();
+    if (wins.length > 0) {
+      const w = wins[0];
+      if (w.isMinimized()) w.restore();
+      w.show();
+      w.focus();
+    }
+  });
+}
+
 app.on("certificate-error", (event, _webContents, url, _error, _cert, callback) => {
   if (url.includes("xiaomi.srv")) {
     event.preventDefault();

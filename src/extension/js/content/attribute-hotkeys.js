@@ -340,6 +340,9 @@
     if (!modal || !action) return false;
     var item = findAttributeFormItem_(modal, action.field);
     if (!item) return false;
+    if (action.onlyIfEmpty && getCheckedRadioValueInItem_(item)) {
+      return true;
+    }
     var value = action.value;
     if (value === "__toggle_motion__") {
       value = getCheckedRadioValueInItem_(item) === "moving" ? "parked" : "moving";
@@ -379,37 +382,23 @@
         { field: "cipo", value: "4", applyAll: false }
       ];
     }
-    if (preset === "valid-frame-slight") {
+    if (preset === "defaults-all" || preset === "defaults-frame") {
+      var applyDefaultsAll = preset === "defaults-all";
       return [
-        { field: "valid", value: "yes", applyAll: false },
-        { field: "occlusion", value: "__toggle_occlusion__", applyAll: false },
-        { field: "motion", value: "moving", applyAll: false },
-        { field: "city", value: "None", applyAll: false },
-        { field: "cargo", value: "no", applyAll: false },
-        { field: "trailed", value: "no", applyAll: false },
-        { field: "jira", value: "False", applyAll: false }
+        { field: "city", value: "None", applyAll: applyDefaultsAll },
+        { field: "cargo", value: "no", applyAll: applyDefaultsAll },
+        { field: "trailed", value: "no", applyAll: applyDefaultsAll },
+        { field: "jira", value: "False", applyAll: applyDefaultsAll }
       ];
     }
-    if (preset === "valid") {
-      return [
-        { field: "valid", value: "yes", applyAll: true },
-        { field: "occlusion", value: "__toggle_occlusion__", applyAll: true },
-        { field: "motion", value: "moving", applyAll: true },
-        { field: "city", value: "None", applyAll: true },
-        { field: "cargo", value: "no", applyAll: true },
-        { field: "trailed", value: "no", applyAll: true },
-        { field: "jira", value: "False", applyAll: true }
-      ];
-    }
-    var applyAll = preset !== "valid-frame";
+    var applyAll = preset !== "valid-frame" && preset !== "valid-frame-slight";
     return [
       { field: "valid", value: "yes", applyAll: applyAll },
       { field: "occlusion", value: "__toggle_occlusion__", applyAll: applyAll },
-      { field: "motion", value: "moving", applyAll: applyAll },
-      { field: "city", value: "None", applyAll: applyAll },
-      { field: "cargo", value: "no", applyAll: applyAll },
-      { field: "trailed", value: "no", applyAll: applyAll },
-      { field: "jira", value: "False", applyAll: applyAll }
+      { field: "city", value: "None", applyAll: applyAll, onlyIfEmpty: true },
+      { field: "cargo", value: "no", applyAll: applyAll, onlyIfEmpty: true },
+      { field: "trailed", value: "no", applyAll: applyAll, onlyIfEmpty: true },
+      { field: "jira", value: "False", applyAll: applyAll, onlyIfEmpty: true }
     ];
   }
 
@@ -500,6 +489,10 @@
     for (var i = 0; i < actions.length; i++) {
       var item = findAttributeFormItem_(modal, actions[i].field);
       if (item) {
+        if (actions[i].onlyIfEmpty && getCheckedRadioValueInItem_(item)) {
+          actions[i].skip = true;
+          continue;
+        }
         if (actions[i].value === "__toggle_motion__") {
           actions[i].value = getCheckedRadioValueInItem_(item) === "moving" ? "parked" : "moving";
         } else if (actions[i].value === "__toggle_occlusion__") {
@@ -509,6 +502,7 @@
     }
 
     for (var j = 0; j < actions.length; j++) {
+      if (actions[j].skip) continue;
       var itemA = findAttributeFormItem_(modal, actions[j].field);
       if (itemA) {
         clickRadioValueInItem_(itemA, actions[j].value);
@@ -518,6 +512,7 @@
     setTimeout(function () {
       var currentModal = C.findAutoValidModal(doc) || modal;
       for (var k = 0; k < actions.length; k++) {
+        if (actions[k].skip) continue;
         var itemB = findAttributeFormItem_(currentModal, actions[k].field);
         if (itemB) {
           clickRadioValueInItem_(itemB, actions[k].value);
@@ -588,6 +583,8 @@
       preset = ev.shiftKey ? "invalid" : "invalid-frame";
     } else if (eventMatchesConfiguredHotkey_(ev, hk.toggleMotion || "i")) {
       preset = ev.shiftKey ? "toggle-motion-all" : "toggle-motion";
+    } else if (eventMatchesConfiguredHotkey_(ev, hk.defaults || "j")) {
+      preset = ev.shiftKey ? "defaults-all" : "defaults-frame";
     } else {
       var digit = getDigitOneToFiveFromKeyEvent_(ev);
       if (digit) {

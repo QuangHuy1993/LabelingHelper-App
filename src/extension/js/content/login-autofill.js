@@ -129,6 +129,78 @@
     });
   }
 
+  var PENDING_UPDATE_KEY = "__lh_pending_pwd_update__";
+
+  function showUpdatePasswordPrompt(username, newPassword) {
+    var old = document.getElementById("__lh_update_pwd_prompt__");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    var banner = document.createElement("div");
+    banner.id = "__lh_update_pwd_prompt__";
+    banner.style.cssText = [
+      "position:fixed",
+      "top:16px",
+      "right:16px",
+      "z-index:2147483647",
+      "width:310px",
+      "background:#ffffff",
+      "border:1px solid #cbd5e1",
+      "border-radius:12px",
+      "box-shadow:0 16px 36px rgba(15,23,42,0.22)",
+      "padding:14px 16px",
+      "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif",
+      "color:#0f172a"
+    ].join(";");
+
+    var title = document.createElement("div");
+    title.textContent = "Cập nhật mật khẩu đã lưu?";
+    title.style.cssText = "font-size:13px;font-weight:700;margin-bottom:4px;";
+
+    var desc = document.createElement("div");
+    desc.textContent = "Tài khoản \"" + username + "\" vừa dùng mật khẩu mới khác với mật khẩu đã lưu.";
+    desc.style.cssText = "font-size:12px;color:#475569;line-height:1.45;margin-bottom:10px;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+
+    var btnNo = document.createElement("button");
+    btnNo.type = "button";
+    btnNo.textContent = "Không";
+    btnNo.style.cssText = "padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;font-size:12px;font-weight:600;cursor:pointer;";
+    btnNo.onclick = function () {
+      try { sessionStorage.removeItem(PENDING_UPDATE_KEY); } catch (e) {}
+      if (banner.parentNode) banner.parentNode.removeChild(banner);
+    };
+
+    var btnYes = document.createElement("button");
+    btnYes.type = "button";
+    btnYes.textContent = "Cập nhật";
+    btnYes.style.cssText = "padding:6px 14px;border-radius:8px;border:none;background:#0284c7;color:#ffffff;font-size:12px;font-weight:700;cursor:pointer;";
+    btnYes.onclick = function () {
+      try { sessionStorage.removeItem(PENDING_UPDATE_KEY); } catch (e) {}
+      bridge.saveAccount({ username: username, password: newPassword }).then(refreshAccounts);
+      if (banner.parentNode) banner.parentNode.removeChild(banner);
+    };
+
+    actions.append(btnNo, btnYes);
+    banner.append(title, desc, actions);
+    document.body.appendChild(banner);
+  }
+
+  try {
+    var pendingRaw = sessionStorage.getItem(PENDING_UPDATE_KEY);
+    if (pendingRaw) {
+      var pendingObj = JSON.parse(pendingRaw);
+      if (pendingObj && pendingObj.username && pendingObj.password && Date.now() - (pendingObj.at || 0) < 20000) {
+        setTimeout(function () {
+          showUpdatePasswordPrompt(pendingObj.username, pendingObj.password);
+        }, 300);
+      } else {
+        sessionStorage.removeItem(PENDING_UPDATE_KEY);
+      }
+    }
+  } catch (e) {}
+
   function attachLoginUI() {
     var fields = findLoginFields();
     if (!fields || fields.user.dataset.lhAutofillBound === "1") return;
@@ -154,8 +226,15 @@
       if (!rememberCb.checked) return;
       var u = String(fields.user.value || "").trim();
       var p = String(fields.pwd.value || "");
-      if (u && p) {
+      if (!u || !p) return;
+      var existing = accountsCache.find(function (a) { return a.username === u; });
+      if (!existing) {
         bridge.saveAccount({ username: u, password: p }).then(refreshAccounts);
+      } else if (existing.password !== p) {
+        try {
+          sessionStorage.setItem(PENDING_UPDATE_KEY, JSON.stringify({ username: u, password: p, at: Date.now() }));
+        } catch (e) {}
+        showUpdatePasswordPrompt(u, p);
       }
     };
 

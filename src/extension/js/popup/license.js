@@ -199,25 +199,22 @@
     }
   });
 
-  // Sidepanel Tabs: Đếm khung vs Cài đặt
-  var tabCounterBtn = document.getElementById("fcSideTabCounter");
-  var tabSettingsBtn = document.getElementById("fcSideTabSettings");
-  var panelCounter = document.getElementById("fcTabCounterPanel");
-  var panelSettings = document.getElementById("fcTabSettingsPanel");
-  if (tabCounterBtn && tabSettingsBtn && panelCounter && panelSettings) {
-    tabCounterBtn.addEventListener("click", function () {
-      tabCounterBtn.classList.add("active");
-      tabSettingsBtn.classList.remove("active");
-      panelCounter.hidden = false;
-      panelSettings.hidden = true;
+  // Sidepanel Tabs: Đếm khung / Cài đặt / Tài khoản
+  var tabPairs = [
+    { btn: document.getElementById("fcSideTabCounter"), panel: document.getElementById("fcTabCounterPanel") },
+    { btn: document.getElementById("fcSideTabSettings"), panel: document.getElementById("fcTabSettingsPanel") },
+    { btn: document.getElementById("fcSideTabAccounts"), panel: document.getElementById("fcTabAccountsPanel") }
+  ].filter(function (p) { return p.btn && p.panel; });
+
+  tabPairs.forEach(function (target) {
+    target.btn.addEventListener("click", function () {
+      tabPairs.forEach(function (item) {
+        var active = item === target;
+        item.btn.classList.toggle("active", active);
+        item.panel.hidden = !active;
+      });
     });
-    tabSettingsBtn.addEventListener("click", function () {
-      tabSettingsBtn.classList.add("active");
-      tabCounterBtn.classList.remove("active");
-      panelSettings.hidden = false;
-      panelCounter.hidden = true;
-    });
-  }
+  });
 
   refreshStatus();
 })();

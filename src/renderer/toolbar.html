@@ -31,6 +31,30 @@
     }
     .icon-btn:hover:not(:disabled) { background: #e0f2fe; color: #0284c7; }
     .icon-btn:disabled { opacity: 0.35; cursor: default; }
+    .icon-btn.spinning svg { animation: spin 0.85s linear infinite; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .loading-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      border: 1px solid #7dd3fc;
+      color: #0369a1;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .loading-pill[hidden] { display: none; }
+    .loading-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #0284c7;
+      animation: pulse 0.9s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
     .incognito-badge {
       padding: 4px 10px;
       border-radius: 999px;
@@ -110,10 +134,11 @@
     </button>
   </div>
   <span class="incognito-badge" id="incognitoBadge" hidden>Ẩn danh</span>
+  <span class="loading-pill" id="loadingPill" hidden><span class="loading-dot"></span>Loading...</span>
   <input type="text" class="url-pill" id="urlText" readonly value='Sẵn sàng — Bấm "Đăng nhập" để mở trang làm việc' title="Bấm vào để chọn và copy URL" />
   <button class="btn-update" id="btnUpdate" hidden></button>
   <button class="btn-primary" id="btnLogin">Đăng nhập</button>
-  <button class="btn-panel" id="btnChangelog" title="Xem có gì mới &amp; kiểm tra cập nhật">v2.1.2</button>
+  <button class="btn-panel" id="btnChangelog" title="Xem có gì mới &amp; kiểm tra cập nhật">v2.1.3</button>
   <button class="btn-panel" id="btnCamera" title="Mở cửa sổ Camera Realtime (có thể kéo sang màn hình phụ)">Camera</button>
   <button class="btn-panel" id="btnIncognito" title="Mở cửa sổ ẩn danh riêng để đăng nhập tài khoản/bài khác mà vẫn đủ tool">Ẩn danh</button>
   <button class="btn-panel" id="btnToggle">Ẩn/Hiện Panel</button>
@@ -124,14 +149,33 @@
     const urlText = document.getElementById("urlText");
     const btnBack = document.getElementById("btnBack");
     const btnForward = document.getElementById("btnForward");
+    const btnReload = document.getElementById("btnReload");
+    const loadingPill = document.getElementById("loadingPill");
     const btnLogin = document.getElementById("btnLogin");
     const btnUpdate = document.getElementById("btnUpdate");
     const btnChangelog = document.getElementById("btnChangelog");
 
+    let loadingSafetyTimer = null;
+    function setLoadingState(isLoading) {
+      if (loadingSafetyTimer) { clearTimeout(loadingSafetyTimer); loadingSafetyTimer = null; }
+      loadingPill.hidden = !isLoading;
+      btnReload.classList.toggle("spinning", !!isLoading);
+      btnReload.disabled = !!isLoading;
+      if (isLoading) {
+        loadingSafetyTimer = setTimeout(() => setLoadingState(false), 12000);
+      }
+    }
+
     btnBack.addEventListener("click", () => window.electronApp.goBack());
     btnForward.addEventListener("click", () => window.electronApp.goForward());
-    document.getElementById("btnReload").addEventListener("click", () => window.electronApp.reloadWeb());
-    btnLogin.addEventListener("click", () => window.electronApp.openXiaomi());
+    btnReload.addEventListener("click", () => {
+      setLoadingState(true);
+      window.electronApp.reloadWeb();
+    });
+    btnLogin.addEventListener("click", () => {
+      setLoadingState(true);
+      window.electronApp.openXiaomi();
+    });
     btnChangelog.addEventListener("click", () => window.electronApp.openChangelog());
     document.getElementById("btnCamera").addEventListener("click", () => window.electronApp.openCameraViewer());
     document.getElementById("btnIncognito").addEventListener("click", () => window.electronApp.openIncognito());
@@ -145,12 +189,16 @@
     window.electronApp.onNavState((state) => {
       btnBack.disabled = !state.canGoBack;
       btnForward.disabled = !state.canGoForward;
+      if (typeof state.loading === "boolean") {
+        setLoadingState(state.loading);
+      }
       if (state.url && !state.url.startsWith("file://")) {
         urlText.value = state.url;
         btnLogin.hidden = true;
       }
     });
     window.electronApp.onLoadError((err) => {
+      setLoadingState(false);
       urlText.value = "Lỗi tải trang (" + err.code + "): " + err.desc;
     });
     function renderUpdater(st) {

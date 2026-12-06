@@ -91,6 +91,10 @@
           <div class="fc-side-tabs" role="tablist">
             <button type="button" class="fc-side-tab active" id="fcSideTabCounter">Đếm khung</button>
             <button type="button" class="fc-side-tab" id="fcSideTabSettings">Cài đặt</button>
+            <button type="button" class="fc-side-tab" id="fcSideTabAccounts" style="display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span>Tài khoản</span>
+            </button>
           </div>
 
           <div id="fcTabCounterPanel">
@@ -191,14 +195,6 @@
           </label>
 
           <label class="popup__sync-check">
-            <input type="checkbox" id="cfgAutoValidEnabled" />
-            <span>
-              <strong>Tự động đánh hợp lệ</strong>
-              <small>Tự đổi “Hộp không hợp lệ” thành “Hộp có hợp lệ” và bật áp dụng cho các frame sau.</small>
-            </span>
-          </label>
-
-          <label class="popup__sync-check">
             <input type="checkbox" id="cfgRemapInsertEnabled" checked />
             <span>
               <strong>Chuyển phím Insert thành ` (Backquote)</strong>
@@ -247,6 +243,43 @@
           </fieldset>
         </section>
           </div>
+
+          <div id="fcTabAccountsPanel" hidden>
+            <section class="popup__card" aria-label="Quản lý tài khoản Appen đã lưu">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <h2 class="popup__card-title" style="margin:0;display:inline-flex;align-items:center;gap:6px;">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  <span>Tài khoản Appen đã lưu</span>
+                </h2>
+                <span id="accCountPill" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#e0f2fe;color:#0369a1;">0 / 20</span>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding:8px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+                <input class="popup__sync-input" id="accUsernameInput" type="text" placeholder="Tên đăng nhập / Email Appen" autocomplete="off" />
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input class="popup__sync-input" id="accPasswordInput" type="password" placeholder="Mật khẩu" autocomplete="off" style="flex:1;box-sizing:border-box;" />
+                  <button type="button" id="accBtnToggleInputPwd" title="Hiện / Ẩn mật khẩu" style="width:34px;height:34px;display:grid;place-items:center;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#475569;cursor:pointer;flex-shrink:0;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+                <button type="button" id="accBtnSave" class="fc-license-btn fc-license-btn--primary" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  <span>Lưu tài khoản</span>
+                </button>
+                <div id="accFormMsg" style="font-size:11px;color:#059669;min-height:14px;" hidden></div>
+              </div>
+
+              <input class="popup__sync-input" id="accSearchInput" type="search" placeholder="Tìm tên tài khoản..." style="width:100%;box-sizing:border-box;margin-bottom:8px;" />
+
+              <div id="accList" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+              <div id="accPager" style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:6px;border-top:1px solid #e2e8f0;" hidden>
+                <button type="button" id="accPrevPage" style="padding:4px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:11px;font-weight:600;cursor:pointer;">‹ Trước</button>
+                <span id="accPageInfo" style="font-size:11px;color:#475569;font-weight:600;">Trang 1 / 1</span>
+                <button type="button" id="accNextPage" style="padding:4px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:11px;font-weight:600;cursor:pointer;">Sau ›</button>
+              </div>
+            </section>
+          </div>
         </div>
       </main>
     </div>
@@ -261,6 +294,7 @@
     <script src="js/popup/manifest.js"></script>
     <script src="js/popup/actions.js"></script>
     <script src="js/popup/license.js"></script>
+    <script src="js/popup/accounts.js"></script>
     <script src="js/frame-counter/config.js"></script>
     <script src="js/frame-counter/history.js"></script>
     <script src="js/frame-counter/results.js"></script>

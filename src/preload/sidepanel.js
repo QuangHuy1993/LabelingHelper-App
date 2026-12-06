@@ -14,5 +14,9 @@ contextBridge.exposeInMainWorld("electronSidePanel", {
   logoutLicense: () => ipcRenderer.invoke("license:logout"),
 
   execInWebView: (code) => ipcRenderer.invoke("webview:exec", code),
-  getWebViewInfo: () => ipcRenderer.invoke("webview:get-info")
+  getWebViewInfo: () => ipcRenderer.invoke("webview:get-info"),
+
+  listSavedAccounts: () => ipcRenderer.invoke("auth:list-accounts"),
+  saveAccount: (payload) => ipcRenderer.invoke("auth:save-account", payload),
+  deleteSavedAccount: (username) => ipcRenderer.invoke("auth:delete-account", username)
 });

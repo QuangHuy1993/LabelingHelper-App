@@ -125,22 +125,29 @@ function createMainWindow(opts = {}) {
     return { action: "deny" };
   });
 
-  const syncNavState = () => {
-    if (webView.webContents.isDestroyed() || toolbarView.webContents.isDestroyed()) return;
+  const syncNavState = (extra) => {
+    if (!isViewAlive(webView) || !isViewAlive(toolbarView)) return;
     const wc = webView.webContents;
-    toolbarView.webContents.send(CH.APP_NAV_STATE, {
+    toolbarView.webContents.send(CH.APP_NAV_STATE, Object.assign({
       url: wc.getURL(),
       canGoBack: wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack(),
-      canGoForward: wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward()
-    });
+      canGoForward: wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward(),
+      loading: wc.isLoading()
+    }, extra || {}));
   };
 
   toolbarView.webContents.on("did-finish-load", () => {
-    if (lastUpdaterStatus && !toolbarView.webContents.isDestroyed()) {
+    if (lastUpdaterStatus && isViewAlive(toolbarView)) {
       toolbarView.webContents.send(CH.UPDATER_STATUS, lastUpdaterStatus);
     }
   });
 
+  webView.webContents.on("did-start-loading", () => {
+    syncNavState({ loading: true });
+  });
+  webView.webContents.on("did-stop-loading", () => {
+    syncNavState({ loading: false });
+  });
   webView.webContents.on("dom-ready", () => {
     injectIntoXiaomiWebView(webView.webContents);
   });
@@ -148,13 +155,14 @@ function createMainWindow(opts = {}) {
     injectIntoXiaomiWebView(webView.webContents);
   });
   webView.webContents.on("did-finish-load", () => {
-    syncNavState();
+    syncNavState({ loading: false });
     injectIntoXiaomiWebView(webView.webContents);
   });
-  webView.webContents.on("did-navigate-in-page", syncNavState);
+  webView.webContents.on("did-navigate-in-page", () => syncNavState());
   webView.webContents.on("did-fail-load", (_ev, code, desc, url) => {
+    syncNavState({ loading: false });
     if (code === -3) return;
-    if (!toolbarView.webContents.isDestroyed()) {
+    if (isViewAlive(toolbarView)) {
       toolbarView.webContents.send(CH.APP_LOAD_ERROR, { code, desc, url });
     }
   });
@@ -208,16 +216,20 @@ function sendUpdaterStatus(payload) {
   }
 }
 
+function isViewAlive(view) {
+  return Boolean(view && view.webContents && !view.webContents.isDestroyed());
+}
+
 function openXiaomi(wc) {
   const ctx = getWindowByWebContents(wc);
-  if (ctx && ctx.webView && !ctx.webView.webContents.isDestroyed()) {
+  if (ctx && isViewAlive(ctx.webView)) {
     ctx.webView.webContents.loadURL(TARGET_URL);
   }
 }
 
 function goBack(wc) {
   const ctx = getWindowByWebContents(wc);
-  if (!ctx || !ctx.webView || ctx.webView.webContents.isDestroyed()) return;
+  if (!ctx || !isViewAlive(ctx.webView)) return;
   const w = ctx.webView.webContents;
   if (w.navigationHistory ? w.navigationHistory.canGoBack() : w.canGoBack()) {
     w.navigationHistory ? w.navigationHistory.goBack() : w.goBack();
@@ -226,7 +238,7 @@ function goBack(wc) {
 
 function goForward(wc) {
   const ctx = getWindowByWebContents(wc);
-  if (!ctx || !ctx.webView || ctx.webView.webContents.isDestroyed()) return;
+  if (!ctx || !isViewAlive(ctx.webView)) return;
   const w = ctx.webView.webContents;
   if (w.navigationHistory ? w.navigationHistory.canGoForward() : w.canGoForward()) {
     w.navigationHistory ? w.navigationHistory.goForward() : w.goForward();
@@ -235,7 +247,7 @@ function goForward(wc) {
 
 function reloadWeb(wc) {
   const ctx = getWindowByWebContents(wc);
-  if (ctx && ctx.webView && !ctx.webView.webContents.isDestroyed()) {
+  if (ctx && isViewAlive(ctx.webView)) {
     ctx.webView.webContents.reload();
   }
 }
@@ -303,9 +315,9 @@ function openCameraViewer(wc) {
 
   camWin.loadFile(path.join(__dirname, "../renderer/camera-viewer.html"));
 
-  if (ctx.webView && !ctx.webView.webContents.isDestroyed()) {
+  if (ctx.webView && isViewAlive(ctx.webView)) {
     injectIntoXiaomiWebView(ctx.webView.webContents).then(() => {
-      if (ctx.webView.webContents.isDestroyed()) return;
+      if (!isViewAlive(ctx.webView)) return;
       const frames = ctx.webView.webContents.mainFrame ? ctx.webView.webContents.mainFrame.framesInSubtree : [];
       for (const f of frames) {
         try {

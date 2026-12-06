@@ -4,11 +4,10 @@ const { app } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
 const DEFAULT_CHANGELOG = [
-  "• Camera Realtime (nút Camera): Xem 4 khung (2 Cam chính + 2 Focus) hoặc 7 Camera ở cửa sổ rời cho màn hình phụ, chiếu 3D→2D tức thời kể cả xe mới tạo/sửa, cache thông minh siêu nhẹ cho máy 8GB RAM.",
-  "• Bố cục tự động vừa khít màn hình (Full & nửa màn hình không cần cuộn ở chế độ 4 khung).",
-  "• Lưu & tự điền tài khoản Appen (mã hóa bằng Keychain/DPAPI, dùng chung cho cả cửa sổ Ẩn danh).",
-  "• Thanh URL cho phép bấm copy đường dẫn dễ dàng.",
-  "• Fix popup xác nhận nộp bài không bị lặp lại sau khi đã tích xác nhận."
+  "• Tab Tài khoản mới cạnh Cài đặt: Quản lý tối đa 20 tài khoản Appen đã lưu (tìm kiếm, phân trang, ẩn/hiện mật khẩu, xóa) & hỏi cập nhật mật khẩu khi đăng nhập khác mật khẩu cũ.",
+  "• Tách phím H / Shift+H (chỉ đánh hợp lệ + đảo che phủ, giữ nguyên thuộc tính đã có) và phím J / Shift+J (điền nhanh 4 thuộc tính mặc định).",
+  "• Fix crash isDestroyed khi bấm Quay lại / chuyển bài tiếp sau khi nộp bài & khóa chạy đơn tiến trình tránh treo IndexedDB.",
+  "• Hiển thị Loading... mượt mà khi tải lại trang và gỡ bỏ mục Tự động đánh hợp lệ."
 ].join("\n");
 
 let statusCallback = null;

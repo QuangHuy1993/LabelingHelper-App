@@ -52,7 +52,7 @@ function registerIpc({
   ipcMain.handle(CH.WEBVIEW_EXEC, async (e, req) => {
     const ctx = getWindowByWebContents(e.sender);
     const wv = ctx && ctx.webView;
-    if (!wv || wv.webContents.isDestroyed()) return [];
+    if (!wv || !wv.webContents || wv.webContents.isDestroyed()) return [];
     const code = typeof req === "string" ? req : (req && req.code);
     if (!code) return [];
     const frames = wv.webContents.mainFrame ? wv.webContents.mainFrame.framesInSubtree : [];
@@ -78,7 +78,7 @@ function registerIpc({
   ipcMain.handle(CH.WEBVIEW_GET_INFO, (e) => {
     const ctx = getWindowByWebContents(e.sender);
     const wv = ctx && ctx.webView;
-    if (!wv || wv.webContents.isDestroyed()) return null;
+    if (!wv || !wv.webContents || wv.webContents.isDestroyed()) return null;
     return {
       id: ctx.webView.webContents.id,
       url: wv.webContents.getURL(),

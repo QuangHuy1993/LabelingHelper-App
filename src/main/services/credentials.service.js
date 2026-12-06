@@ -3,6 +3,7 @@
 const store = require("./store.service");
 
 const STORE_KEY = "savedAppenAccountsV1";
+const MAX_ACCOUNTS = 20;
 
 function getSafeStorage() {
   try {
@@ -72,7 +73,7 @@ function saveAccount(payload) {
     secret: encodeSecret(password),
     updatedAt: Date.now()
   });
-  store.set({ [STORE_KEY]: list.slice(0, 30) });
+  store.set({ [STORE_KEY]: list.slice(0, MAX_ACCOUNTS) });
   return true;
 }
 
