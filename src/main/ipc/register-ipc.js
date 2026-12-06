@@ -1,0 +1,84 @@
+"use strict";
+
+const { ipcMain } = require("electron");
+const CH = require("../../shared/ipc-channels");
+const store = require("../services/store.service");
+const licenseService = require("../services/license.service");
+const updaterService = require("../services/updater.service");
+
+function registerIpc({
+  getWindowByWebContents,
+  createMainWindow,
+  openXiaomi,
+  goBack,
+  goForward,
+  reloadWeb,
+  toggleSidePanel,
+  openChangelogModal
+}) {
+  ipcMain.on(CH.APP_OPEN_XIAOMI, (e) => openXiaomi(e.sender));
+  ipcMain.on(CH.APP_GO_BACK, (e) => goBack(e.sender));
+  ipcMain.on(CH.APP_GO_FORWARD, (e) => goForward(e.sender));
+  ipcMain.on(CH.APP_RELOAD_WEB, (e) => reloadWeb(e.sender));
+  ipcMain.on(CH.APP_TOGGLE_SIDEPANEL, (e) => toggleSidePanel(e.sender));
+  ipcMain.on(CH.APP_OPEN_INCOGNITO, () => createMainWindow({ incognito: true }));
+
+  ipcMain.handle(CH.STORE_GET, (_e, keys) => store.get(keys));
+  ipcMain.handle(CH.STORE_SET, (_e, items) => {
+    store.set(items);
+    return true;
+  });
+  ipcMain.handle(CH.STORE_REMOVE, (_e, keys) => {
+    store.remove(keys);
+    return true;
+  });
+
+  ipcMain.handle(CH.LICENSE_ACTIVATE, (_e, payload) => licenseService.activateLicense(payload));
+  ipcMain.handle(CH.LICENSE_VERIFY, () => licenseService.verifyLicenseWithServer(true));
+  ipcMain.handle(CH.LICENSE_STATUS, () => licenseService.getLicenseStatus());
+  ipcMain.handle(CH.LICENSE_LOGOUT, () => licenseService.logoutLicense());
+
+  ipcMain.handle(CH.WEBVIEW_EXEC, async (e, req) => {
+    const ctx = getWindowByWebContents(e.sender);
+    const wv = ctx && ctx.webView;
+    if (!wv || wv.webContents.isDestroyed()) return [];
+    const code = typeof req === "string" ? req : (req && req.code);
+    if (!code) return [];
+    const frames = wv.webContents.mainFrame ? wv.webContents.mainFrame.framesInSubtree : [];
+    const targetFrameIds = req && Array.isArray(req.frameIds) ? new Set(req.frameIds) : null;
+    const allFrames = !!(req && req.allFrames);
+
+    const targets = targetFrameIds
+      ? frames.filter((f) => targetFrameIds.has(f.frameTreeNodeId))
+      : (allFrames ? frames : [wv.webContents.mainFrame].filter(Boolean));
+
+    const results = [];
+    for (const frame of targets) {
+      try {
+        const result = await frame.executeJavaScript(code, true);
+        results.push({ frameId: frame.frameTreeNodeId, result });
+      } catch {
+        results.push({ frameId: frame.frameTreeNodeId, result: null });
+      }
+    }
+    return results;
+  });
+
+  ipcMain.handle(CH.WEBVIEW_GET_INFO, (e) => {
+    const ctx = getWindowByWebContents(e.sender);
+    const wv = ctx && ctx.webView;
+    if (!wv || wv.webContents.isDestroyed()) return null;
+    return {
+      id: ctx.webView.webContents.id,
+      url: wv.webContents.getURL(),
+      title: wv.webContents.getTitle()
+    };
+  });
+
+  ipcMain.handle(CH.UPDATER_CHECK, () => updaterService.checkForUpdates());
+  ipcMain.handle(CH.UPDATER_GET_INFO, () => updaterService.getUpdaterInfo());
+  ipcMain.on(CH.UPDATER_INSTALL, () => updaterService.quitAndInstall());
+  ipcMain.on("app:open-changelog", (e) => openChangelogModal(e.sender));
+}
+
+module.exports = { registerIpc };

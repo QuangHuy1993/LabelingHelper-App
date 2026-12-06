@@ -1,0 +1,30 @@
+"use strict";
+
+module.exports = {
+  APP_OPEN_XIAOMI: "app:open-xiaomi",
+  APP_GO_BACK: "app:go-back",
+  APP_GO_FORWARD: "app:go-forward",
+  APP_RELOAD_WEB: "app:reload-web",
+  APP_TOGGLE_SIDEPANEL: "app:toggle-sidepanel",
+  APP_OPEN_INCOGNITO: "app:open-incognito",
+  APP_NAV_STATE: "app:nav-state",
+  APP_LOAD_ERROR: "app:load-error",
+
+  STORE_GET: "store:get",
+  STORE_SET: "store:set",
+  STORE_REMOVE: "store:remove",
+  STORE_CHANGED: "store:changed",
+
+  LICENSE_ACTIVATE: "license:activate",
+  LICENSE_VERIFY: "license:verify",
+  LICENSE_STATUS: "license:status",
+  LICENSE_LOGOUT: "license:logout",
+
+  WEBVIEW_EXEC: "webview:exec",
+  WEBVIEW_GET_INFO: "webview:get-info",
+
+  UPDATER_CHECK: "updater:check",
+  UPDATER_INSTALL: "updater:install",
+  UPDATER_GET_INFO: "updater:get-info",
+  UPDATER_STATUS: "updater:status"
+};

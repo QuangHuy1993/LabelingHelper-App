@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cập nhật &amp; Có gì mới</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 22px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 10%, rgba(56,189,248,0.18), transparent 50%), #f4f8ff;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #0f172a 15%, #0284c7 65%, #4f46e5 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .ver-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .status-box {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid #dbeafe;
+      font-size: 13px;
+      color: #334155;
+      line-height: 1.5;
+    }
+    .notes-card {
+      flex: 1;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px 16px;
+      overflow-y: auto;
+      max-height: 230px;
+    }
+    .notes-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #64748b;
+      margin-bottom: 8px;
+    }
+    .notes-body {
+      margin: 0;
+      white-space: pre-wrap;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #1e293b;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+    button {
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+    }
+    button.primary {
+      border: none;
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #ffffff;
+    }
+    button.install {
+      border: none;
+      background: linear-gradient(135deg, #059669, #0284c7);
+      color: #ffffff;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <h2>Cập nhật &amp; Nhật ký thay đổi</h2>
+    <span class="ver-pill" id="verPill">v2.1.0</span>
+  </div>
+  <div class="status-box" id="statusBox">Đang kiểm tra trạng thái phiên bản...</div>
+  <div class="notes-card">
+    <div class="notes-title" id="notesTitle">Nội dung phiên bản</div>
+    <pre class="notes-body" id="notesBody"></pre>
+  </div>
+  <div class="actions">
+    <button type="button" id="btnClose">Đóng</button>
+    <button type="button" id="btnCheck">Kiểm tra cập nhật</button>
+    <button type="button" class="install" id="btnInstall" hidden>Khởi động lại để cài bản mới</button>
+  </div>
+  <script>
+    const verPill = document.getElementById("verPill");
+    const statusBox = document.getElementById("statusBox");
+    const notesTitle = document.getElementById("notesTitle");
+    const notesBody = document.getElementById("notesBody");
+    const btnCheck = document.getElementById("btnCheck");
+    const btnInstall = document.getElementById("btnInstall");
+
+    function render(info) {
+      if (!info) return;
+      verPill.textContent = "v" + (info.currentVersion || "2.1.0");
+      notesTitle.textContent = info.latestVersion && info.latestVersion !== info.currentVersion
+        ? `Phiên bản mới v${info.latestVersion} — Có gì mới?`
+        : `Phiên bản hiện tại v${info.currentVersion || "2.1.0"} — Đã cập nhật`;
+      notesBody.textContent = info.releaseNotes || "Không có ghi chú thay đổi.";
+
+      if (info.state === "downloaded") {
+        statusBox.textContent = `Đã tải xong bản mới v${info.latestVersion}. Bấm nút bên dưới để khởi động lại và cài đặt.`;
+        btnInstall.hidden = false;
+      } else if (info.state === "downloading") {
+        statusBox.textContent = `Đang tải bản mới v${info.latestVersion || ""}${info.percent != null ? " (" + info.percent + "%)" : "..."}`;
+        btnInstall.hidden = true;
+      } else if (info.state === "checking") {
+        statusBox.textContent = "Đang kiểm tra bản cập nhật từ GitHub Releases...";
+      } else if (info.state === "dev") {
+        statusBox.textContent = "Đang chạy ở chế độ phát triển (Dev). Khi đóng gói thành bộ cài .exe / .dmg, App sẽ tự động kiểm tra & tải bản mới từ GitHub Releases.";
+        btnInstall.hidden = true;
+      } else if (info.state === "error") {
+        statusBox.textContent = "Chưa kiểm tra được bản mới: " + (info.message || "Lỗi mạng");
+      } else {
+        statusBox.textContent = "Bạn đang dùng phiên bản mới nhất.";
+        btnInstall.hidden = true;
+      }
+    }
+
+    btnCheck.addEventListener("click", async () => {
+      btnCheck.disabled = true;
+      btnCheck.textContent = "Đang kiểm tra...";
+      const res = await window.electronChangelog.checkForUpdates();
+      if (res && res.info) render(res.info);
+      btnCheck.disabled = false;
+      btnCheck.textContent = "Kiểm tra cập nhật";
+    });
+    document.getElementById("btnClose").addEventListener("click", () => window.close());
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.close(); });
+    btnInstall.addEventListener("click", () => window.electronChangelog.installUpdate());
+    window.electronChangelog.onStatus(render);
+    window.electronChangelog.getInfo().then(render);
+  </script>
+</body>
+</html>

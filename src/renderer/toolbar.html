@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 54px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f8ff 100%);
+      border-bottom: 1px solid #dbeafe;
+      user-select: none;
+    }
+    .nav-group { display: flex; align-items: center; gap: 4px; }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #475569;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .icon-btn:hover:not(:disabled) { background: #e0f2fe; color: #0284c7; }
+    .icon-btn:disabled { opacity: 0.35; cursor: default; }
+    .incognito-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #ede9fe;
+      border: 1px solid #c4b5fd;
+      color: #5b21b6;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .url-pill {
+      flex: 1;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-size: 12px;
+      color: #475569;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      padding: 7px 14px;
+      border-radius: 9px;
+      border: none;
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-panel {
+      padding: 7px 11px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-panel:hover { border-color: #0284c7; color: #0284c7; }
+    .btn-update {
+      padding: 7px 11px;
+      border-radius: 9px;
+      border: 1px solid #a7f3d0;
+      background: #ecfdf5;
+      color: #047857;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-update:hover { background: #d1fae5; }
+  </style>
+</head>
+<body>
+  <div class="nav-group">
+    <button class="icon-btn" id="btnBack" title="Quay lại" disabled>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+    </button>
+    <button class="icon-btn" id="btnForward" title="Tiến tới" disabled>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+    </button>
+    <button class="icon-btn" id="btnReload" title="Tải lại">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    </button>
+  </div>
+  <span class="incognito-badge" id="incognitoBadge" hidden>Ẩn danh</span>
+  <div class="url-pill" id="urlText">Sẵn sàng — Bấm "Đăng nhập" để mở trang làm việc</div>
+  <button class="btn-update" id="btnUpdate" hidden></button>
+  <button class="btn-primary" id="btnLogin">Đăng nhập</button>
+  <button class="btn-panel" id="btnChangelog" title="Xem có gì mới &amp; kiểm tra cập nhật">v2.1.0</button>
+  <button class="btn-panel" id="btnIncognito" title="Mở cửa sổ ẩn danh riêng để đăng nhập tài khoản/bài khác mà vẫn đủ tool">Ẩn danh</button>
+  <button class="btn-panel" id="btnToggle">Ẩn/Hiện Panel</button>
+  <script>
+    const isIncognito = new URLSearchParams(location.search).get("incognito") === "1";
+    if (isIncognito) document.getElementById("incognitoBadge").hidden = false;
+
+    const urlText = document.getElementById("urlText");
+    const btnBack = document.getElementById("btnBack");
+    const btnForward = document.getElementById("btnForward");
+    const btnLogin = document.getElementById("btnLogin");
+    const btnUpdate = document.getElementById("btnUpdate");
+    const btnChangelog = document.getElementById("btnChangelog");
+
+    btnBack.addEventListener("click", () => window.electronApp.goBack());
+    btnForward.addEventListener("click", () => window.electronApp.goForward());
+    document.getElementById("btnReload").addEventListener("click", () => window.electronApp.reloadWeb());
+    btnLogin.addEventListener("click", () => window.electronApp.openXiaomi());
+    btnChangelog.addEventListener("click", () => window.electronApp.openChangelog());
+    document.getElementById("btnIncognito").addEventListener("click", () => window.electronApp.openIncognito());
+    document.getElementById("btnToggle").addEventListener("click", () => window.electronApp.toggleSidePanel());
+    btnUpdate.addEventListener("click", () => window.electronApp.openChangelog());
+
+    window.electronApp.onNavState((state) => {
+      btnBack.disabled = !state.canGoBack;
+      btnForward.disabled = !state.canGoForward;
+      if (state.url && !state.url.startsWith("file://")) {
+        urlText.textContent = state.url;
+        btnLogin.hidden = true;
+      }
+    });
+    window.electronApp.onLoadError((err) => {
+      urlText.textContent = "Lỗi tải trang (" + err.code + "): " + err.desc;
+    });
+    function renderUpdater(st) {
+      if (!st) return;
+      if (st.currentVersion) btnChangelog.textContent = "v" + st.currentVersion;
+      if (st.state === "downloading") {
+        btnUpdate.hidden = false;
+        btnUpdate.textContent = st.percent != null ? `Đang tải bản mới ${st.percent}%` : "Đang tải bản mới...";
+      } else if (st.state === "downloaded") {
+        btnUpdate.hidden = false;
+        btnUpdate.textContent = `Có bản mới v${st.latestVersion || ""}`;
+      }
+    }
+    window.electronApp.onUpdaterStatus(renderUpdater);
+    window.electronApp.getUpdaterInfo().then(renderUpdater);
+  </script>
+</body>
+</html>

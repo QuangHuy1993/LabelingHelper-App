@@ -1,0 +1,127 @@
+"use strict";
+
+const { app } = require("electron");
+const { autoUpdater } = require("electron-updater");
+
+const DEFAULT_CHANGELOG = [
+  "• Chuyển toàn bộ công cụ sang App Desktop độc lập (macOS & Windows).",
+  "• Tối ưu Đếm khung nhanh & ổn định trên máy Windows (bộ đệm 1.500 request, đọc Record linh hoạt, hỗ trợ nhiều tab).",
+  "• Tách phím kéo sát B (Đầu/Trái) & N (Đuôi/Phải), hỗ trợ G kéo khít Rơ-moóc đặc biệt ra sau xe kéo.",
+  "• Hỗ trợ Cửa sổ Ẩn danh (phiên đăng nhập riêng, giữ nguyên toàn bộ phím tắt & đếm khung).",
+  "• Popup mèo quạo xác nhận trước khi bấm Pass / Complete."
+].join("\n");
+
+let statusCallback = null;
+let checkTimer = null;
+let currentInfo = {
+  state: app.isPackaged ? "idle" : "dev",
+  currentVersion: app.getVersion() || "2.1.0",
+  latestVersion: app.getVersion() || "2.1.0",
+  releaseNotes: DEFAULT_CHANGELOG,
+  percent: null,
+  message: ""
+};
+
+function normalizeReleaseNotes(notes) {
+  if (!notes) return DEFAULT_CHANGELOG;
+  if (typeof notes === "string") {
+    return notes.replace(/<[^>]+>/g, "").trim() || DEFAULT_CHANGELOG;
+  }
+  if (Array.isArray(notes)) {
+    return notes
+      .map((n) => (n && (n.note || n.version)) ? String(n.note || n.version).replace(/<[^>]+>/g, "").trim() : "")
+      .filter(Boolean)
+      .join("\n\n") || DEFAULT_CHANGELOG;
+  }
+  return DEFAULT_CHANGELOG;
+}
+
+function emit(patch) {
+  currentInfo = Object.assign({}, currentInfo, patch, {
+    currentVersion: app.getVersion() || "2.1.0"
+  });
+  if (typeof statusCallback === "function") {
+    try {
+      statusCallback(currentInfo);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function initUpdater(onStatus) {
+  statusCallback = onStatus;
+  if (!app.isPackaged) {
+    emit({ state: "dev" });
+    return;
+  }
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("checking-for-update", () => emit({ state: "checking", message: "" }));
+  autoUpdater.on("update-available", (info) => {
+    emit({
+      state: "downloading",
+      latestVersion: info.version,
+      releaseNotes: normalizeReleaseNotes(info.releaseNotes)
+    });
+  });
+  autoUpdater.on("update-not-available", (info) => {
+    emit({
+      state: "idle",
+      latestVersion: (info && info.version) || app.getVersion(),
+      releaseNotes: normalizeReleaseNotes(info && info.releaseNotes)
+    });
+  });
+  autoUpdater.on("download-progress", (p) => {
+    emit({ state: "downloading", percent: Math.round(p.percent || 0) });
+  });
+  autoUpdater.on("update-downloaded", (info) => {
+    emit({
+      state: "downloaded",
+      latestVersion: info.version,
+      releaseNotes: normalizeReleaseNotes(info.releaseNotes),
+      percent: 100
+    });
+  });
+  autoUpdater.on("error", (err) => {
+    emit({ state: "error", message: err ? err.message : "Lỗi kiểm tra cập nhật." });
+  });
+
+  setTimeout(() => checkForUpdates(), 4000);
+  checkTimer = setInterval(() => checkForUpdates(), 30 * 60 * 1000);
+}
+
+async function checkForUpdates() {
+  if (!app.isPackaged) {
+    emit({ state: "dev" });
+    return { ok: true, dev: true, info: currentInfo };
+  }
+  try {
+    await autoUpdater.checkForUpdates();
+    return { ok: true, info: currentInfo };
+  } catch (err) {
+    const msg = err ? err.message : "Không thể kiểm tra cập nhật.";
+    emit({ state: "error", message: msg });
+    return { ok: false, message: msg, info: currentInfo };
+  }
+}
+
+function getUpdaterInfo() {
+  return currentInfo;
+}
+
+function quitAndInstall() {
+  if (!app.isPackaged) return;
+  autoUpdater.quitAndInstall(false, true);
+}
+
+function stopUpdater() {
+  if (checkTimer) {
+    clearInterval(checkTimer);
+    checkTimer = null;
+  }
+}
+
+module.exports = { initUpdater, checkForUpdates, getUpdaterInfo, quitAndInstall, stopUpdater };

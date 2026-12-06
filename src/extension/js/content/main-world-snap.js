@@ -1,0 +1,546 @@
+/**
+ * MAIN world hotkey (G / Shift+G): snap linked Tractor Head flush against Trailer front face
+ * using window.lidarInstances.updateCube().
+ */
+(function () {
+  "use strict";
+
+  function isEditableTarget(target) {
+    if (!target) return false;
+    var tag = target.tagName ? String(target.tagName).toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (target.isContentEditable) return true;
+    if (typeof target.getAttribute === "function" && target.getAttribute("contenteditable") === "true") return true;
+    return false;
+  }
+
+  function findReduxStore() {
+    var store = (window.g_app && window.g_app._store) || window.__store__ || window.store || window.reduxStore;
+    if (store && typeof store.getState === "function") return store;
+
+    var candidateEls = [
+      document.getElementById("root"),
+      document.getElementById("app"),
+      document.body
+    ];
+    for (var i = 0; i < candidateEls.length; i++) {
+      var el = candidateEls[i];
+      if (!el) continue;
+      var reactKey = Object.keys(el).find(function (k) {
+        return k.indexOf("__reactContainer") === 0 || k.indexOf("__reactFiber") === 0 || k.indexOf("__reactInternalInstance") === 0;
+      });
+      if (!reactKey) continue;
+      var queue = [el[reactKey]];
+      var seen = new Set();
+      var steps = 0;
+      while (queue.length && steps < 250) {
+        steps++;
+        var f = queue.shift();
+        if (!f || seen.has(f)) continue;
+        seen.add(f);
+        var s = (f.memoizedProps && f.memoizedProps.store) ||
+                (f.pendingProps && f.pendingProps.store) ||
+                (f.stateNode && f.stateNode.store);
+        if (s && typeof s.getState === "function") return s;
+        if (f.child) queue.push(f.child);
+        if (f.sibling) queue.push(f.sibling);
+      }
+    }
+    return null;
+  }
+
+  function isHeadCategory(cat) {
+    var c = String(cat || "").toLowerCase();
+    return c.indexOf("大车车头") !== -1 || c.indexOf("大车-车头") !== -1 ||
+           c.indexOf("đầu kéo lớn") !== -1 || c.indexOf("đầu kéo lớn") !== -1 ||
+           c.indexOf("large tractor head") !== -1;
+  }
+
+  function isSpecialTrailerCategory(cat) {
+    var c = String(cat || "").toLowerCase();
+    return c.indexOf("异型拖挂车") !== -1 || c.indexOf("特种拖挂车") !== -1 ||
+           c.indexOf("rơ móoc kết cấu đặc biệt") !== -1 || c.indexOf("rơ moóc kết cấu đặc biệt") !== -1 ||
+           c.indexOf("rơ-moóc đặc biệt") !== -1 || c.indexOf("rơ móc đặc biệt") !== -1 ||
+           c.indexOf("special trailer") !== -1;
+  }
+
+  function isDoorCategory(cat) {
+    var c = String(cat || "").toLowerCase();
+    return c.indexOf("车门") !== -1 || c.indexOf("cửa xe") !== -1 || c.indexOf("door") !== -1;
+  }
+
+  function eulerXYZToQuaternion(rx, ry, rz) {
+    var c1 = Math.cos(rx / 2), s1 = Math.sin(rx / 2);
+    var c2 = Math.cos(ry / 2), s2 = Math.sin(ry / 2);
+    var c3 = Math.cos(rz / 2), s3 = Math.sin(rz / 2);
+    return {
+      x: s1 * c2 * c3 + c1 * s2 * s3,
+      y: c1 * s2 * c3 - s1 * c2 * s3,
+      z: c1 * c2 * s3 + s1 * s2 * c3,
+      w: c1 * c2 * c3 - s1 * s2 * s3
+    };
+  }
+
+  function computeSnappedTransform(movedCube, anchorCube, snapMode) {
+    if (!movedCube || !anchorCube) return null;
+    var ap = anchorCube.position;
+    var ad = anchorCube.dimension;
+    var ar = anchorCube.rotation || { x: 0, y: 0, z: 0 };
+    var md = movedCube.dimension;
+    if (!ap || !ad || !md) return null;
+    if (!Number.isFinite(ap.x) || !Number.isFinite(ap.y) || !Number.isFinite(ap.z)) return null;
+    if (!Number.isFinite(ad.z) || !Number.isFinite(md.z)) return null;
+
+    var rx = Number.isFinite(ar.x) ? ar.x : 0;
+    var ry = Number.isFinite(ar.y) ? ar.y : 0;
+    var rz = Number.isFinite(ar.z) ? ar.z : 0;
+
+    var cx = Math.cos(rx), sx = Math.sin(rx);
+    var cy = Math.cos(ry), sy = Math.sin(ry);
+    var cz = Math.cos(rz), sz = Math.sin(rz);
+
+    // Three.js lidarInstances uses Euler 'XYZ' (R = Rx * Ry * Rz):
+    // local +Z is forward (dimension.z = length), local +Y is up (dimension.y = height)
+    var fx = sy;
+    var fy = -sx * cy;
+    var fz = cx * cy;
+
+    var ux = -cy * sz;
+    var uy = cx * cz - sx * sy * sz;
+    var uz = sx * cz + cx * sy * sz;
+
+    // "behind": movedCube's front face flush behind anchorCube's back face: -(L_anchor + L_moved) / 2
+    // "front-flush": headCube front-flush inside trailerCube front face: (L_trailer - L_head) / 2
+    var forwardDist = snapMode === "behind"
+      ? -(ad.z + md.z) / 2
+      : (ad.z - md.z) / 2;
+    var heightOffset = (Number.isFinite(md.y) && Number.isFinite(ad.y)) ? (md.y - ad.y) / 2 : 0;
+
+    return {
+      position: {
+        x: ap.x + fx * forwardDist + ux * heightOffset,
+        y: ap.y + fy * forwardDist + uy * heightOffset,
+        z: ap.z + fz * forwardDist + uz * heightOffset
+      },
+      rotation: { x: rx, y: ry, z: rz },
+      quaternion: eulerXYZToQuaternion(rx, ry, rz)
+    };
+  }
+
+  function collectRelatedIds(li, selectedId) {
+    var ids = [];
+    function add(id) {
+      if (!id || id === selectedId) return;
+      if (ids.indexOf(id) === -1) ids.push(id);
+    }
+
+    if (typeof li.getAllRelatedIdsByShapeId === "function") {
+      try {
+        var list = li.getAllRelatedIdsByShapeId(selectedId);
+        if (Array.isArray(list)) list.forEach(add);
+      } catch (e) {}
+    }
+
+    function scanRelObj(rel) {
+      if (!rel || typeof rel !== "object") return;
+      if (Array.isArray(rel)) {
+        rel.forEach(scanRelObj);
+        return;
+      }
+      var from = rel.from || rel.fromId || rel.source || rel.sourceId;
+      var to = rel.to || rel.toId || rel.target || rel.targetId;
+      if (from === selectedId && to) add(to);
+      else if (to === selectedId && from) add(from);
+      else if (!from && !to) {
+        Object.keys(rel).forEach(function (k) {
+          if (rel[k] && typeof rel[k] === "object") scanRelObj(rel[k]);
+        });
+      }
+    }
+
+    if (li.relations) scanRelObj(li.relations);
+    return ids;
+  }
+
+  function findSampleCube(li, id) {
+    var entry = li.instancesTree && li.instancesTree[id];
+    if (!entry || !entry.cubes) return null;
+    var keys = Object.keys(entry.cubes);
+    for (var i = 0; i < keys.length; i++) {
+      var c = entry.cubes[keys[i]];
+      if (c && !c.isEmpty) return c;
+    }
+    return null;
+  }
+
+  function showToast(msg, isError) {
+    try {
+      var existing = document.getElementById("__fc_snap_toast__");
+      if (existing) existing.remove();
+      var el = document.createElement("div");
+      el.id = "__fc_snap_toast__";
+      el.textContent = msg;
+      el.style.cssText = [
+        "position:fixed",
+        "top:16px",
+        "left:50%",
+        "transform:translateX(-50%)",
+        "z-index:2147483647",
+        "padding:8px 14px",
+        "border-radius:8px",
+        "font-family:system-ui,sans-serif",
+        "font-size:13px",
+        "font-weight:600",
+        "color:#f8fafc",
+        "background:" + (isError ? "rgba(220,38,38,0.92)" : "rgba(15,23,42,0.92)"),
+        "border:1px solid " + (isError ? "rgba(248,113,113,0.6)" : "rgba(125,211,252,0.45)"),
+        "box-shadow:0 6px 20px rgba(0,0,0,0.35)",
+        "pointer-events:none"
+      ].join(";");
+      document.body.appendChild(el);
+      setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 2200);
+    } catch (e) {}
+  }
+
+  function snapSelectedPair(allFrames) {
+    var li = window.lidarInstances;
+    if (!li || typeof li.updateCube !== "function" || !li.instancesTree) return;
+
+    var store = findReduxStore();
+    var lidarState = store && store.getState ? store.getState().lidar : null;
+    var selectedId = lidarState && lidarState.selectedCube;
+    if (!selectedId) {
+      showToast("Chưa chọn box Đầu xe hoặc Thân xe!", true);
+      return;
+    }
+
+    var partnerIds = collectRelatedIds(li, selectedId);
+    if (!partnerIds.length) {
+      showToast("Box đang chọn chưa có liên kết Đầu–Thân!", true);
+      return;
+    }
+
+    var selSample = findSampleCube(li, selectedId);
+    if (!selSample) return;
+
+    var movedId = null;
+    var anchorId = null;
+    var snapMode = "front-flush";
+    var selIsHead = isHeadCategory(selSample.category);
+    var selIsSpecial = isSpecialTrailerCategory(selSample.category);
+
+    for (var i = 0; i < partnerIds.length; i++) {
+      var pid = partnerIds[i];
+      var pSample = findSampleCube(li, pid);
+      if (!pSample || isDoorCategory(pSample.category)) continue;
+      var pIsHead = isHeadCategory(pSample.category);
+      var pIsSpecial = isSpecialTrailerCategory(pSample.category);
+
+      if (selIsSpecial && !pIsSpecial) {
+        movedId = selectedId;
+        anchorId = pid;
+        snapMode = "behind";
+        break;
+      }
+      if (!selIsSpecial && pIsSpecial) {
+        movedId = pid;
+        anchorId = selectedId;
+        snapMode = "behind";
+        break;
+      }
+      if (selIsHead && !pIsHead) {
+        movedId = selectedId;
+        anchorId = pid;
+        snapMode = "front-flush";
+        break;
+      }
+      if (!selIsHead && pIsHead) {
+        movedId = pid;
+        anchorId = selectedId;
+        snapMode = "front-flush";
+        break;
+      }
+    }
+
+    if (!movedId || !anchorId) {
+      showToast("Không tìm thấy cặp Đầu kéo lớn / Rơ-moóc đặc biệt hợp lệ!", true);
+      return;
+    }
+
+    var movedCubes = (li.instancesTree[movedId] && li.instancesTree[movedId].cubes) || {};
+    var anchorCubes = (li.instancesTree[anchorId] && li.instancesTree[anchorId].cubes) || {};
+
+    var curFrame = typeof li._currentFrame === "number"
+      ? li._currentFrame
+      : (lidarState && typeof lidarState.currentFrame === "number" ? lidarState.currentFrame : 0);
+
+    var targetFrames = allFrames
+      ? Object.keys(movedCubes).map(Number).filter(function (n) { return Number.isFinite(n); }).sort(function (a, b) { return a - b; })
+      : [curFrame];
+
+    var updatedCount = 0;
+    var movedSample = findSampleCube(li, movedId);
+    var anchorSample = findSampleCube(li, anchorId);
+    var movedNum = movedSample && movedSample.number;
+    var anchorNum = anchorSample && anchorSample.number;
+
+    for (var f = 0; f < targetFrames.length; f++) {
+      var fn = targetFrames[f];
+      var mc = movedCubes[fn];
+      var ac = anchorCubes[fn];
+      if (!mc || !ac || mc.isEmpty || ac.isEmpty) continue;
+      var t = computeSnappedTransform(mc, ac, snapMode);
+      if (!t) continue;
+      var nextCube = Object.assign({}, mc, {
+        position: t.position,
+        rotation: t.rotation,
+        quaternion: t.quaternion
+      });
+      li.updateCube(nextCube);
+      updatedCount++;
+    }
+
+    if (updatedCount > 0) {
+      if (snapMode === "behind") {
+        showToast("Đã kéo khít Rơ-moóc #" + (movedNum != null ? movedNum : "") + " ra sau Xe #" + (anchorNum != null ? anchorNum : "") + " (" + updatedCount + " frame)");
+      } else {
+        showToast("Đã kéo khít Đầu #" + (movedNum != null ? movedNum : "") + " ↔ Thân #" + (anchorNum != null ? anchorNum : "") + " (" + updatedCount + " frame)");
+      }
+    } else {
+      showToast("Không có frame nào đủ cả 2 xe liên kết để kéo khít!", true);
+    }
+  }
+
+  function computeFitLengthLocal(cube, pointsArray, mode) {
+    if (!cube || !cube.position || !cube.dimension || !pointsArray || pointsArray.length < 3) {
+      return null;
+    }
+    var cp = cube.position;
+    var cd = cube.dimension;
+    var cr = cube.rotation || {};
+    var cx = Number(cp.x) || 0;
+    var cy = Number(cp.y) || 0;
+    var cz = Number(cp.z) || 0;
+    var dx = Number(cd.x) || 0;
+    var dy = Number(cd.y) || 0;
+    var dz = Number(cd.z) || 0;
+    if (dx <= 0 || dy <= 0 || dz <= 0) return null;
+
+    var rx = Number(cr.x) || 0;
+    var ry = Number(cr.y) || 0;
+    var rz = Number(cr.z) || 0;
+    var cxr = Math.cos(rx), sxr = Math.sin(rx);
+    var cyr = Math.cos(ry), syr = Math.sin(ry);
+    var czr = Math.cos(rz), szr = Math.sin(rz);
+
+    var rxx = cyr * czr;
+    var rxy = cxr * szr + sxr * syr * czr;
+    var rxz = sxr * szr - cxr * syr * czr;
+    var uyx = -cyr * szr;
+    var uyy = cxr * czr - sxr * syr * szr;
+    var uyz = sxr * czr + cxr * syr * szr;
+    var fzx = syr;
+    var fzy = -sxr * cyr;
+    var fzz = cxr * cyr;
+
+    var isWidthMode = (mode === "slide-left" || mode === "slide-right");
+    var expandZ = isWidthMode ? 0 : 0.65;
+    var expandX = isWidthMode ? 0.55 : 0;
+    var halfW = (dx / 2) * (isWidthMode ? 1 : 0.96) + expandX;
+    var minLocalY = -(dy / 2) + 0.12;
+    var maxLocalY = (dy / 2) * 0.98;
+    var maxLocalZ = (dz / 2) * (isWidthMode ? 0.96 : 1) + expandZ;
+    var maxRadius = Math.hypot(halfW, dy / 2, maxLocalZ) + 0.1;
+
+    var axisList = [];
+    var len = pointsArray.length - (pointsArray.length % 3);
+    for (var i = 0; i < len; i += 3) {
+      var px = pointsArray[i] - cx;
+      if (px > maxRadius || px < -maxRadius) continue;
+      var py = pointsArray[i + 1] - cy;
+      if (py > maxRadius || py < -maxRadius) continue;
+      var pz = pointsArray[i + 2] - cz;
+      if (pz > maxRadius || pz < -maxRadius) continue;
+
+      var lx = px * rxx + py * rxy + pz * rxz;
+      if (lx > halfW || lx < -halfW) continue;
+      var ly = px * uyx + py * uyy + pz * uyz;
+      if (ly < minLocalY || ly > maxLocalY) continue;
+      var lz = px * fzx + py * fzy + pz * fzz;
+      if (lz > maxLocalZ || lz < -maxLocalZ) continue;
+      axisList.push(isWidthMode ? lx : lz);
+    }
+
+    var isSlideMode = (mode === "slide-front" || mode === "slide-back" || isWidthMode);
+    var n = axisList.length;
+    if (n < (isSlideMode ? 1 : 5)) return null;
+
+    axisList.sort(function (a, b) { return a - b; });
+    var trim = (!isSlideMode && n >= 20) ? Math.max(1, Math.floor(n * 0.01)) : 0;
+    var minVal = axisList[trim];
+    var maxVal = axisList[n - 1 - trim];
+    if (maxVal < minVal) return null;
+
+    var padding = 0.004;
+    var newLength = dz;
+    var offsetZ = 0;
+    var offsetX = 0;
+    if (mode === "slide-front") {
+      offsetZ = maxVal + (padding / 2) - (dz / 2);
+    } else if (mode === "slide-back") {
+      offsetZ = minVal - (padding / 2) + (dz / 2);
+    } else if (mode === "slide-right") {
+      offsetX = maxVal + (padding / 2) - (dx / 2);
+    } else if (mode === "slide-left") {
+      offsetX = minVal - (padding / 2) + (dx / 2);
+    } else {
+      newLength = Math.max(0.4, (maxVal - minVal) + padding);
+      offsetZ = (minVal + maxVal) / 2;
+    }
+
+    return {
+      position: {
+        x: cx + fzx * offsetZ + rxx * offsetX,
+        y: cy + fzy * offsetZ + rxy * offsetX,
+        z: cz + fzz * offsetZ + rxz * offsetX
+      },
+      dimension: { x: dx, y: dy, z: newLength },
+      pointCount: n
+    };
+  }
+
+  var lastMouseX = -1;
+  var lastMouseY = -1;
+
+  window.addEventListener("mousemove", function (ev) {
+    lastMouseX = ev.clientX;
+    lastMouseY = ev.clientY;
+  }, { passive: true, capture: true });
+
+  function normalizeHotkey(raw, fallback) {
+    var s = String(raw == null ? "" : raw).trim().toLowerCase();
+    return s || fallback;
+  }
+
+  function matchesHotkey(ev, configured) {
+    var c = normalizeHotkey(configured, "");
+    if (!c) return false;
+    var k = normalizeHotkey(ev && ev.key, "");
+    if (k && k === c) return true;
+    if (c.length === 1 && c >= "a" && c <= "z") {
+      return String((ev && ev.code) || "") === "Key" + c.toUpperCase();
+    }
+    return false;
+  }
+
+  function detectHoveredView() {
+    if (lastMouseX < 0 || lastMouseY < 0) return "SIDE";
+    var all = document.querySelectorAll("div, span, button, label");
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.children.length > 0) continue;
+      var txt = (el.textContent || "").trim().toUpperCase();
+      if (txt !== "FRONT" && txt !== "SIDE" && txt !== "TOP") continue;
+      var box = el.parentElement;
+      for (var up = 0; up < 3 && box; up++) {
+        var r = box.getBoundingClientRect();
+        if (r.width >= 90 && r.height >= 90 && r.width < window.innerWidth * 0.85) {
+          if (lastMouseX >= r.left && lastMouseX <= r.right && lastMouseY >= r.top && lastMouseY <= r.bottom) {
+            return txt;
+          }
+          break;
+        }
+        box = box.parentElement;
+      }
+    }
+    return "SIDE";
+  }
+
+  function fitSelectedCubeLength(direction) {
+    var li = window.lidarInstances;
+    if (!li || !li.instancesTree || typeof li.updateCube !== "function") {
+      showToast("Không tìm thấy lidarInstances!", true);
+      return;
+    }
+
+    var pcPos = li.pointCloudData && li.pointCloudData.geometry && li.pointCloudData.geometry.attributes && li.pointCloudData.geometry.attributes.position;
+    if (!pcPos || !pcPos.array || pcPos.array.length < 3) {
+      showToast("Không đọc được điểm ảnh PointCloud!", true);
+      return;
+    }
+
+    var store = findReduxStore();
+    var lidarState = store && store.getState ? store.getState().lidar : null;
+    var selId = lidarState && lidarState.selectedCube;
+    if (!selId) {
+      showToast("Hãy chọn 1 xe trước khi kéo sát!", true);
+      return;
+    }
+
+    var curFrame = li._currentFrame;
+    var cubesMap = li.instancesTree[selId] && li.instancesTree[selId].cubes;
+    var cube = cubesMap && cubesMap[curFrame];
+    if (!cube || cube.isEmpty) {
+      showToast("Xe đang chọn không có box ở frame hiện tại!", true);
+      return;
+    }
+
+    var hoveredView = detectHoveredView();
+    var viewGroup = hoveredView === "FRONT" ? "FRONT" : "SIDE";
+    var isFrontOrLeft = direction === "front";
+
+    var mode;
+    var toastLabel;
+    if (viewGroup === "FRONT") {
+      mode = isFrontOrLeft ? "slide-left" : "slide-right";
+      toastLabel = isFrontOrLeft ? "[FRONT] Đã kéo sát mép Trái #" : "[FRONT] Đã kéo sát mép Phải #";
+    } else {
+      mode = isFrontOrLeft ? "slide-front" : "slide-back";
+      toastLabel = isFrontOrLeft ? "[SIDE] Đã kéo sát Đầu xe #" : "[SIDE] Đã kéo sát Đuôi xe #";
+    }
+
+    var res = computeFitLengthLocal(cube, pcPos.array, mode);
+    if (!res) {
+      showToast("Không đủ điểm ảnh trong vùng xe để kéo sát!", true);
+      return;
+    }
+
+    var nextCube = Object.assign({}, cube, {
+      position: res.position
+    });
+    li.updateCube(nextCube);
+    showToast(toastLabel + (cube.number != null ? cube.number : selId) + " (" + res.pointCount + " điểm)");
+  }
+
+  window.addEventListener("keydown", function (ev) {
+    if (!ev || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (isEditableTarget(ev.target)) return;
+
+    var ds = document.documentElement ? document.documentElement.dataset : null;
+    var snapFrontKey = normalizeHotkey(ds && ds.fcSnapFrontKey, "b");
+    var snapBackKey = normalizeHotkey(ds && ds.fcSnapBackKey, "n");
+    var isG = ev.code === "KeyG";
+    var isSnapFront = !isG && matchesHotkey(ev, snapFrontKey);
+    var isSnapBack = !isG && !isSnapFront && matchesHotkey(ev, snapBackKey);
+    if (!isG && !isSnapFront && !isSnapBack) return;
+    if (!window.lidarInstances) return;
+
+    if (!ds || ds.fcLicensed !== "1") {
+      showToast("Chưa kích hoạt bản quyền! Mở Side Panel để kích hoạt.", true);
+      return;
+    }
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    ev.stopImmediatePropagation();
+    if (isG) {
+      snapSelectedPair(!!ev.shiftKey);
+    } else if (isSnapFront) {
+      fitSelectedCubeLength("front");
+    } else {
+      fitSelectedCubeLength("back");
+    }
+  }, true);
+})();

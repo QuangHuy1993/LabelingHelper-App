@@ -1,0 +1,397 @@
+/* Scoped styles for integrated Frame Counter inside Side Panel */
+#fcApiUrlField[hidden],
+.popup__sync-field[hidden],
+#fcTabCounterPanel[hidden],
+#fcTabSettingsPanel[hidden] {
+  display: none !important;
+}
+
+#fcTabCounterPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#fcTabCounterPanel nav {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#fcTabCounterPanel label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+#fcTabCounterPanel input,
+#fcTabCounterPanel select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 8px 10px;
+  font: 12px system-ui, sans-serif;
+}
+
+#fcTabCounterPanel input[readonly] {
+  background: #f8fafc;
+  font-weight: 600;
+}
+
+#fcTabCounterPanel input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: #0284c7;
+}
+
+#fcTabCounterPanel button {
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #0284c7, #4f46e5);
+  color: #ffffff;
+  padding: 9px 12px;
+  font: 600 12px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+#fcTabCounterPanel button:hover {
+  filter: brightness(0.96);
+}
+
+#fcTabCounterPanel button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+#fcTabCounterPanel .secondary,
+#fcTabCounterPanel .quiet {
+  color: #0369a1;
+  background: #e0f2fe;
+}
+
+#fcTabCounterPanel .danger {
+  background: #dc2626;
+  margin-top: 8px;
+  width: 100%;
+}
+
+#fcTabCounterPanel .section-title,
+#fcTabCounterPanel .section-head,
+#fcTabCounterPanel .selection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#fcTabCounterPanel h2 {
+  font-size: 13px;
+  margin: 0;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+#fcTabCounterPanel .auto-save {
+  color: #059669;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+#fcTabCounterPanel .cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+#fcTabCounterPanel .card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 11px;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+#fcTabCounterPanel .card:first-child {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, #0284c7, #4f46e5);
+  color: #ffffff;
+  border: 0;
+}
+
+#fcTabCounterPanel .card small {
+  display: block;
+  font-size: 10px;
+  color: #64748b;
+}
+
+#fcTabCounterPanel .card:first-child small {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+#fcTabCounterPanel .card strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.25;
+  margin: 4px 0;
+}
+
+#fcTabCounterPanel .card:first-child strong {
+  font-size: 28px;
+}
+
+#fcTabCounterPanel .panel {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #ffffff;
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+#fcTabCounterPanel .step {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  background: #e0f2fe;
+  border-radius: 6px;
+  color: #0369a1;
+  margin-right: 5px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+#fcTabCounterPanel .fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin: 12px 0;
+}
+
+#fcTabCounterPanel .job-field {
+  grid-column: 1 / -1;
+}
+
+#fcTabCounterPanel .read-button {
+  width: 100%;
+  border: 1px solid #bae6fd;
+  background: #f0f9ff;
+  color: #0369a1;
+}
+
+#fcTabCounterPanel .run-status {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  font-size: 12px;
+  color: #475569;
+  padding: 10px;
+  line-height: 1.5;
+  margin: 10px 0 14px;
+  overflow-wrap: anywhere;
+}
+
+#fcTabCounterPanel .selection-toolbar {
+  margin: 10px 0 8px;
+}
+
+#fcTabCounterPanel .check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #334155;
+}
+
+#fcTabCounterPanel #findobject {
+  max-width: 120px;
+  padding: 7px 9px;
+}
+
+#fcTabCounterPanel .object-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 2px;
+}
+
+#fcTabCounterPanel .object-list label {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+  min-height: 48px;
+  font-size: 11px;
+  color: #334155;
+}
+
+#fcTabCounterPanel .object-list label:has(input:checked) {
+  border-color: #0284c7;
+  background: #f0f9ff;
+  color: #0369a1;
+}
+
+#fcTabCounterPanel .object-label-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+#fcTabCounterPanel .object-state {
+  font-size: 9px;
+  line-height: 1.3;
+}
+
+#fcTabCounterPanel .state-today { color: #059669; }
+#fcTabCounterPanel .state-past { color: #d97706; }
+#fcTabCounterPanel .state-new { color: #64748b; }
+
+#fcTabCounterPanel .object-category {
+  grid-column: 1 / -1;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 8px 0 2px;
+}
+
+#fcTabCounterPanel .object-category[hidden],
+#fcTabCounterPanel .object-list label[hidden] {
+  display: none;
+}
+
+#fcTabCounterPanel #selectedcount {
+  font-size: 11px;
+  color: #64748b;
+  margin: 8px 0 10px;
+}
+
+#fcTabCounterPanel .calculate-button {
+  width: 100%;
+  padding: 12px;
+  font-size: 13px;
+}
+
+#fcTabCounterPanel .hint {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.5;
+  margin: 8px 0;
+}
+
+#fcTabCounterPanel .current-heading {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  margin: 14px 0 6px;
+}
+
+#fcTabCounterPanel .selection-result {
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+  border-radius: 10px;
+  padding: 11px;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+#fcTabCounterPanel .options {
+  border-top: 1px solid #e2e8f0;
+  margin-top: 14px;
+  padding-top: 10px;
+}
+
+#fcTabCounterPanel summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+#fcTabCounterPanel .options .check { margin-top: 10px; }
+#fcTabCounterPanel .options .quiet { margin: 7px 0; }
+#fcTabCounterPanel .file-option { margin-top: 8px; }
+#fcTabCounterPanel .file-option input,
+#fcTabCounterPanel .restore-label input { font-size: 11px; padding: 7px; margin-top: 6px; }
+
+#fcTabCounterPanel .badge {
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+#fcTabCounterPanel .record-result {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  margin-top: 10px;
+  padding: 11px;
+  background: #ffffff;
+}
+
+#fcTabCounterPanel .result-job { font-size: 12px; color: #0369a1; font-weight: 700; overflow-wrap: anywhere; }
+#fcTabCounterPanel .result-heading { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; }
+#fcTabCounterPanel .result-heading strong { font-size: 12px; }
+#fcTabCounterPanel .result-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: #f8fafc; border-radius: 8px; padding: 8px; }
+#fcTabCounterPanel .result-grid small { display: block; font-size: 9px; color: #64748b; }
+#fcTabCounterPanel .result-grid strong { display: block; font-size: 18px; margin: 2px 0; }
+#fcTabCounterPanel .valid-result { color: #059669; }
+#fcTabCounterPanel .invalid-result { color: #dc2626; }
+#fcTabCounterPanel .record-result details { margin-top: 8px; }
+#fcTabCounterPanel .result-table { overflow: auto; }
+#fcTabCounterPanel table { border-collapse: collapse; width: 100%; font-size: 11px; margin-top: 6px; }
+#fcTabCounterPanel th, #fcTabCounterPanel td { padding: 6px 4px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+#fcTabCounterPanel th { color: #64748b; font-weight: 600; }
+
+#fcTabCounterPanel .transfer button { margin: 6px 0 12px; }
+#fcTabCounterPanel .restore-label { border-top: 1px solid #e2e8f0; padding-top: 10px; }
+
+/* Sidepanel Top Switcher */
+.fc-side-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+.fc-side-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.fc-side-tab.active {
+  background: linear-gradient(135deg, #0284c7, #4f46e5);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.22);
+}

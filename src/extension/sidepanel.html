@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Labeling Helper</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="css/frame-counter.css" />
+  </head>
+  <body class="fc-sidepanel">
+    <div class="popup">
+      <header class="popup__header">
+        <div class="popup__brand">
+          <div class="popup__brand-text">
+            <h1 class="popup__title" id="fcAppTitle">Labeling Helper</h1>
+            <p class="popup__subtitle" id="fcAppSubtitle">Phím tắt &amp; kiểm tra quan hệ</p>
+          </div>
+        </div>
+        <div class="popup__header-actions" role="toolbar" aria-label="Thao tác nhanh">
+          <button
+            type="button"
+            class="popup__settings-btn"
+            id="btnPanelRefresh"
+            aria-label="Làm mới trạng thái tab công cụ"
+            title="Ping lại tab công cụ đang mở"
+          >
+            ↻
+          </button>
+        </div>
+      </header>
+
+      <main class="popup__content">
+        <section class="popup__card fc-update-banner" id="fcUpdateBanner" hidden aria-label="Thông báo cập nhật">
+          <div class="fc-update-title" id="fcUpdateTitle">Đã có bản mới</div>
+          <p class="fc-update-desc">
+            Làm đúng 3 bước sau để cập nhật mà <strong>không mất Gmail, License Key và cài đặt phím tắt</strong>:
+          </p>
+          <ol class="fc-update-steps">
+            <li>Bấm nút bên dưới để tải file <code>.zip</code> mới từ web Vercel.</li>
+            <li>Giải nén <strong>ghi đè trực tiếp vào đúng thư mục cũ</strong> (để giữ nguyên Extension ID).</li>
+            <li>Vào <code>chrome://extensions</code> bấm biểu tượng <strong>Reload (↻)</strong> là xong.</li>
+          </ol>
+          <a class="fc-license-btn fc-license-btn--primary" id="fcBtnDownloadUpdate" href="#" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Tải bản cập nhật (.zip)</span>
+          </a>
+        </section>
+
+        <section class="popup__card fc-license-card" id="fcLicenseCard" aria-label="Bản quyền & Kích hoạt">
+          <div class="fc-license-header">
+            <span class="fc-license-title" style="display:inline-flex;align-items:center;gap:6px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>Bản quyền (Gmail + Key)</span>
+            </span>
+            <span class="fc-license-badge fc-license-badge--locked" id="fcLicenseBadge">Chưa kích hoạt</span>
+          </div>
+          <p class="fc-license-msg" id="fcLicenseMsg">Nhập Tên, Gmail và License Key để mở khóa công cụ.</p>
+
+          <div id="fcLicenseForm">
+            <label class="popup__sync-field" id="fcApiUrlField" hidden>
+              <span class="popup__sync-label">Backend API URL (Vercel)</span>
+              <input class="popup__sync-input" id="fcLicenseApiUrl" value="https://be-labeling.vercel.app" placeholder="https://be-labeling.vercel.app" autocomplete="off" />
+            </label>
+            <label class="popup__sync-field">
+              <span class="popup__sync-label">Họ &amp; Tên</span>
+              <input class="popup__sync-input" id="fcLicenseUserName" type="text" placeholder="Nguyễn Văn A" autocomplete="name" />
+            </label>
+            <label class="popup__sync-field">
+              <span class="popup__sync-label">Gmail kích hoạt</span>
+              <input class="popup__sync-input" id="fcLicenseEmail" type="email" placeholder="example@gmail.com" autocomplete="email" />
+            </label>
+            <label class="popup__sync-field">
+              <span class="popup__sync-label">License Key</span>
+              <input class="popup__sync-input" id="fcLicenseKey" placeholder="LH-XXXX-XXXX-XXXX" autocomplete="off" />
+            </label>
+            <button type="button" class="fc-license-btn fc-license-btn--primary" id="fcBtnActivate">
+              Kích hoạt bản quyền
+            </button>
+          </div>
+
+          <div id="fcLicenseActiveBox" hidden>
+            <div class="fc-license-meta" id="fcLicenseMeta"></div>
+            <div class="fc-license-actions">
+              <button type="button" class="fc-license-btn" id="fcBtnVerifyNow">Kiểm tra ngay</button>
+              <button type="button" class="fc-license-btn fc-license-btn--danger" id="fcBtnLogoutLicense">Đổi Key</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="fcLicensedToolsWrap" hidden>
+          <div class="fc-side-tabs" role="tablist">
+            <button type="button" class="fc-side-tab active" id="fcSideTabCounter">Đếm khung</button>
+            <button type="button" class="fc-side-tab" id="fcSideTabSettings">Cài đặt</button>
+          </div>
+
+          <div id="fcTabCounterPanel">
+            <nav>
+              <label>Ngày làm việc<input id="day" type="date" /></label>
+              <button id="csv" class="secondary" type="button">Tải báo cáo</button>
+            </nav>
+            <input id="worker" type="hidden" value="Local" />
+            <input id="search" type="hidden" />
+            <div class="section-title">
+              <h2>Sản lượng trong ngày</h2>
+              <span class="auto-save">● Tự động lưu</span>
+            </div>
+            <section id="cards" class="cards" aria-label="Tổng trong ngày"></section>
+            <section class="panel">
+              <div class="section-head">
+                <h2><span class="step">1</span> Công việc đang làm</h2>
+              </div>
+              <div class="fields">
+                <label class="job-field">Tên công việc (Jobname)<input id="job" placeholder="Nhập tên khi bắt đầu công việc" /></label>
+                <label>Dự án<select id="projectmode"><option value="driving">行车</option><option value="parking">泊车</option></select></label>
+                <label>Loại công việc<select id="kind"><option value="new">Làm mới</option><option value="repair">Sửa lại</option></select></label>
+                <label>Số liệu đang mở<input id="task" readonly placeholder="Chưa chọn" /></label>
+                <label>Số khung của số liệu<input id="total" readonly placeholder="—" /></label>
+              </div>
+              <button id="read" class="read-button" type="button">↻ Lấy danh sách vật thể</button>
+              <p id="status" class="run-status" role="status" aria-live="polite">Mở công cụ làm việc, rồi bấm Lấy danh sách vật thể.</p>
+              <div class="section-head selection-heading">
+                <h2><span class="step">2</span> Chọn vật thể đã làm</h2>
+              </div>
+              <div class="selection-toolbar">
+                <label class="check"><input id="allobjects" type="checkbox" /> Chọn tất cả</label>
+                <input id="findobject" placeholder="Tìm số ID" aria-label="Tìm số ID" />
+              </div>
+              <div id="objects" class="object-list"></div>
+              <p id="selectedcount">Chưa có danh sách vật thể</p>
+              <button id="calculate" class="calculate-button" type="button">Tính kết quả</button>
+              <button id="stopscan" class="danger" type="button" hidden>Dừng</button>
+              <button id="resetrecord" class="quiet" type="button" style="margin-top:6px;">Reset số liệu này</button>
+              <p class="hint">Tích những vật thể đã làm xong rồi bấm tính. Kết quả sẽ tự lưu.</p>
+              <div class="current-heading">Kết quả của số liệu đang làm</div>
+              <div id="selectionmetrics" class="selection-result" role="status">Chưa chọn số liệu. Kết quả đã lưu vẫn ở bên dưới.</div>
+              <details class="options">
+                <summary>Tùy chọn</summary>
+                <label class="check"><input id="recheck" type="checkbox" /> Tính lại các vật thể đã lưu</label>
+                <p class="hint">Chỉ bật khi bạn đã thay đổi dữ liệu và cần cập nhật kết quả.</p>
+                <button id="saveobjects" class="quiet" type="button">Nhớ lựa chọn</button>
+                <details class="file-option">
+                  <summary>Mở tệp dữ liệu</summary>
+                  <p class="hint">Dùng khi không đọc trực tiếp được. Chọn tệp của đúng số liệu đang làm. Tệp này không tự cập nhật các thay đổi trên công cụ.</p>
+                  <input id="apiresponse" type="file" accept=".json,.txt,application/json,text/plain" />
+                </details>
+              </details>
+              <input id="valid" type="hidden" /><input id="invalid" type="hidden" /><input id="done" type="checkbox" hidden disabled />
+            </section>
+            <section class="panel">
+              <div class="section-head">
+                <h2>Kết quả đã lưu</h2>
+                <span id="reportday" class="badge"></span>
+              </div>
+              <p class="hint">Từng công việc và số liệu được hiển thị riêng. Tính lại không cộng trùng lượt làm.</p>
+              <div id="recordreport"></div>
+            </section>
+            <details class="panel transfer">
+              <summary>Lưu bản dự phòng / Chuyển máy</summary>
+              <p class="hint">Kết quả tự lưu trên trình duyệt này. Tải bản dự phòng để giữ lại hoặc chuyển sang máy khác.</p>
+              <button id="backup" class="secondary" type="button">Tải bản dự phòng</button>
+              <label class="restore-label">Mở bản dự phòng<input id="restore" type="file" accept="application/json" /></label>
+            </details>
+          </div>
+
+          <div id="fcTabSettingsPanel" hidden>
+        <section class="popup__card" aria-label="Trạng thái kết nối">
+          <label class="popup__low-power-label">
+            <input type="checkbox" id="fcUiLowPowerToggle" />
+            <span>Tiết kiệm CPU — ẩn khối Manifest, giảm tần suất kiểm tra</span>
+          </label>
+          <p class="popup__low-power-hint" id="fcLowPowerHint" hidden>
+            Đang bật tiết kiệm: khối kiểm tra Manifest đã ẩn; phím tắt và kiểm tra quan hệ trên trang vẫn hoạt động bình thường.
+          </p>
+
+          <div class="popup__manifest" id="manifestBox" aria-live="polite">
+            <div class="popup__manifest-title">Trạng thái kết nối tab</div>
+            <div class="popup__manifest-line" id="manifestTabLine">Đang kiểm tra…</div>
+            <div class="popup__manifest-line popup__manifest-line--sub" id="manifestInjectLine">
+              Content script: …
+            </div>
+          </div>
+        </section>
+
+        <section class="popup__card popup__settings-section" aria-label="Cài đặt">
+          <label class="popup__sync-field">
+            <span class="popup__sync-label">Ngôn ngữ giao diện</span>
+            <select class="popup__sync-input" id="cfgUiLanguage" data-ui-language-select>
+              <option value="vi">Tiếng Việt</option>
+              <option value="zh-CN">简体中文</option>
+            </select>
+          </label>
+
+          <label class="popup__sync-check">
+            <input type="checkbox" id="cfgAutoValidEnabled" />
+            <span>
+              <strong>Tự động đánh hợp lệ</strong>
+              <small>Tự đổi “Hộp không hợp lệ” thành “Hộp có hợp lệ” và bật áp dụng cho các frame sau.</small>
+            </span>
+          </label>
+
+          <label class="popup__sync-check">
+            <input type="checkbox" id="cfgRemapInsertEnabled" checked />
+            <span>
+              <strong>Chuyển phím Insert thành ` (Backquote)</strong>
+              <small>Tự động map phím Insert thành ` (Shift+Insert thành ~) và chặn phím M, / của web.</small>
+            </span>
+          </label>
+
+          <fieldset class="popup__sync-fieldset">
+            <legend class="popup__sync-legend">Phím tắt thao tác</legend>
+            <p class="popup__sync-subhint">
+              Bấm phím thường = 1 frame · giữ <strong>Shift</strong> = all frames.
+            </p>
+            <div class="popup__hotkey-grid">
+              <label class="popup__sync-field">
+                <span class="popup__sync-label">Hợp lệ (Shift = all)</span>
+                <input class="popup__sync-input popup__hotkey-input" id="cfgHotkeyValid" value="H" maxlength="20" autocomplete="off" />
+              </label>
+              <label class="popup__sync-field">
+                <span class="popup__sync-label">Không hợp lệ (Shift = all)</span>
+                <input class="popup__sync-input popup__hotkey-input" id="cfgHotkeyInvalid" value="K" maxlength="20" autocomplete="off" />
+              </label>
+              <label class="popup__sync-field">
+                <span class="popup__sync-label">Đổi động/tĩnh (Shift = all)</span>
+                <input class="popup__sync-input popup__hotkey-input" id="cfgHotkeyToggleMotion" value="I" maxlength="20" autocomplete="off" />
+              </label>
+              <label class="popup__sync-field">
+                <span class="popup__sync-label">Check quan hệ thân xe</span>
+                <input class="popup__sync-input popup__hotkey-input" id="cfgHotkeyRelationChecker" value="PageUp" maxlength="20" autocomplete="off" />
+              </label>
+              <label class="popup__sync-field">
+                <span class="popup__sync-label">Kéo sát Đầu / Trái</span>
+                <input class="popup__sync-input popup__hotkey-input" id="cfgHotkeySnapFront" value="B" maxlength="20" autocomplete="off" />
+              </label>
+              <label class="popup__sync-field">
+                <span class="popup__sync-label">Kéo sát Đuôi / Phải</span>
+                <input class="popup__sync-input popup__hotkey-input" id="cfgHotkeySnapBack" value="N" maxlength="20" autocomplete="off" />
+              </label>
+              <label class="popup__sync-field popup__hotkey-item--full">
+                <span class="popup__sync-label">Xóa xe — all frames</span>
+                <input class="popup__sync-input popup__hotkey-input" id="cfgHotkeyDeleteAllFrames" value="PageDown" maxlength="20" autocomplete="off" />
+              </label>
+            </div>
+            <p class="popup__sync-subhint popup__sync-subhint--footer">
+              CIPO: phím <strong>1–5</strong> (1 frame) · <strong>Shift+1–5</strong> (all frames) · Chuyển xe: <strong>;</strong> / <strong>'</strong>
+            </p>
+          </fieldset>
+        </section>
+          </div>
+        </div>
+      </main>
+    </div>
+    <script src="../renderer/chrome-shim.js"></script>
+    <script src="js/shared/constants.js"></script>
+    <script src="js/core/dom-selectors.js"></script>
+    <script src="js/core/relation-rules.js"></script>
+    <script src="js/core/key-remap.js"></script>
+    <script src="js/logic-core.js"></script>
+    <script src="js/popup/main.js"></script>
+    <script src="js/popup/i18n.js"></script>
+    <script src="js/popup/manifest.js"></script>
+    <script src="js/popup/actions.js"></script>
+    <script src="js/popup/license.js"></script>
+    <script src="js/frame-counter/config.js"></script>
+    <script src="js/frame-counter/history.js"></script>
+    <script src="js/frame-counter/results.js"></script>
+    <script src="js/frame-counter/messages.js"></script>
+    <script src="js/frame-counter/app.js"></script>
+    <script src="js/frame-counter/api-parser.js"></script>
+    <script src="js/frame-counter/api-client.js"></script>
+    <script src="js/frame-counter/objects.js"></script>
+    <script src="js/frame-counter/ui.js"></script>
+  </body>
+</html>

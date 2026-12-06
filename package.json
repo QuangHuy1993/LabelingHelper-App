@@ -1,0 +1,59 @@
+{
+  "name": "labeling-helper-app",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Labeling Helper Desktop App (macOS & Windows) with GitHub Auto-Update",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check src/main/index.js && node --check src/main/window.js && node --check src/main/ipc/register-ipc.js && node --check src/main/services/store.service.js && node --check src/main/services/machine-id.service.js && node --check src/main/services/license.service.js && node --check src/main/services/updater.service.js && node --check src/main/services/injector.service.js && node --check src/renderer/chrome-shim.js",
+    "build:mac": "electron-builder --mac --arm64 --publish never",
+    "build:win": "electron-builder --win --x64 --publish never",
+    "build:all": "electron-builder --mac --arm64 --win --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.labelinghelper.desktop",
+    "productName": "Labeling Helper",
+    "directories": {
+      "output": "dist-release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/.DS_Store"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "target": [
+        { "target": "dmg", "arch": ["arm64"] },
+        { "target": "zip", "arch": ["arm64"] }
+      ]
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "QuangHuy1993",
+        "repo": "LabelingHelper-App"
+      }
+    ]
+  }
+}
