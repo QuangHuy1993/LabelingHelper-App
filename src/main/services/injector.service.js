@@ -10,6 +10,8 @@ const PAGE_SCRIPTS = [
   "js/content/main-world-hotkeys.js",
   "js/content/main-world-extractor.js",
   "js/content/main-world-snap.js",
+  "js/content/main-world-camera-bridge.js",
+  "js/content/login-autofill.js",
   "js/frame-counter/api-source.js",
   "js/frame-counter/page-api.js",
   "js/frame-counter/source-recovery.js",
@@ -166,7 +168,7 @@ async function injectIntoXiaomiWebView(webContents) {
   const frames = webContents.mainFrame ? webContents.mainFrame.framesInSubtree : [];
   for (const frame of frames) {
     const url = frame.url || "";
-    if (!/^https?:\/\/global-autolabeling-service\.evad\.xiaomi\.srv\//i.test(url)) continue;
+    if (!/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(url)) continue;
     try {
       await frame.executeJavaScript(bundle, true);
     } catch (err) {

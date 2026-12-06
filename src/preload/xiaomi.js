@@ -8,5 +8,9 @@ contextBridge.exposeInMainWorld("electronBridge", {
   storageRemove: (keys) => ipcRenderer.invoke("store:remove", keys),
   onStorageChanged: (cb) => ipcRenderer.on("store:changed", (_e, changes) => cb(changes)),
   getLicenseStatus: () => ipcRenderer.invoke("license:status"),
-  openXiaomi: () => ipcRenderer.send("app:open-xiaomi")
+  openXiaomi: () => ipcRenderer.send("app:open-xiaomi"),
+  sendCameraState: (payload) => ipcRenderer.send("camera:state-push", payload),
+  listSavedAccounts: () => ipcRenderer.invoke("auth:list-accounts"),
+  saveAccount: (payload) => ipcRenderer.invoke("auth:save-account", payload),
+  deleteSavedAccount: (username) => ipcRenderer.invoke("auth:delete-account", username)
 });

@@ -7,6 +7,7 @@ module.exports = {
   APP_RELOAD_WEB: "app:reload-web",
   APP_TOGGLE_SIDEPANEL: "app:toggle-sidepanel",
   APP_OPEN_INCOGNITO: "app:open-incognito",
+  APP_OPEN_CAMERA_VIEWER: "app:open-camera-viewer",
   APP_NAV_STATE: "app:nav-state",
   APP_LOAD_ERROR: "app:load-error",
 
@@ -26,5 +27,13 @@ module.exports = {
   UPDATER_CHECK: "updater:check",
   UPDATER_INSTALL: "updater:install",
   UPDATER_GET_INFO: "updater:get-info",
-  UPDATER_STATUS: "updater:status"
+  UPDATER_STATUS: "updater:status",
+
+  CAMERA_STATE_PUSH: "camera:state-push",
+  CAMERA_STATE_UPDATE: "camera:state-update",
+  CAMERA_GET_SNAPSHOT: "camera:get-snapshot",
+
+  AUTH_LIST_ACCOUNTS: "auth:list-accounts",
+  AUTH_SAVE_ACCOUNT: "auth:save-account",
+  AUTH_DELETE_ACCOUNT: "auth:delete-account"
 };

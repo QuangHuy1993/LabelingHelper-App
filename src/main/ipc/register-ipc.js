@@ -5,6 +5,7 @@ const CH = require("../../shared/ipc-channels");
 const store = require("../services/store.service");
 const licenseService = require("../services/license.service");
 const updaterService = require("../services/updater.service");
+const credentialsService = require("../services/credentials.service");
 
 function registerIpc({
   getWindowByWebContents,
@@ -14,7 +15,10 @@ function registerIpc({
   goForward,
   reloadWeb,
   toggleSidePanel,
-  openChangelogModal
+  openChangelogModal,
+  openCameraViewer,
+  pushCameraState,
+  getCameraSnapshot
 }) {
   ipcMain.on(CH.APP_OPEN_XIAOMI, (e) => openXiaomi(e.sender));
   ipcMain.on(CH.APP_GO_BACK, (e) => goBack(e.sender));
@@ -22,6 +26,13 @@ function registerIpc({
   ipcMain.on(CH.APP_RELOAD_WEB, (e) => reloadWeb(e.sender));
   ipcMain.on(CH.APP_TOGGLE_SIDEPANEL, (e) => toggleSidePanel(e.sender));
   ipcMain.on(CH.APP_OPEN_INCOGNITO, () => createMainWindow({ incognito: true }));
+  ipcMain.on(CH.APP_OPEN_CAMERA_VIEWER, (e) => openCameraViewer(e.sender));
+  ipcMain.on(CH.CAMERA_STATE_PUSH, (e, payload) => pushCameraState(e.sender, payload));
+  ipcMain.handle(CH.CAMERA_GET_SNAPSHOT, (e) => getCameraSnapshot(e.sender));
+
+  ipcMain.handle(CH.AUTH_LIST_ACCOUNTS, () => credentialsService.listAccounts());
+  ipcMain.handle(CH.AUTH_SAVE_ACCOUNT, (_e, payload) => credentialsService.saveAccount(payload));
+  ipcMain.handle(CH.AUTH_DELETE_ACCOUNT, (_e, username) => credentialsService.deleteAccount(username));
 
   ipcMain.handle(CH.STORE_GET, (_e, keys) => store.get(keys));
   ipcMain.handle(CH.STORE_SET, (_e, items) => {

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("electronApp", {
   reloadWeb: () => ipcRenderer.send("app:reload-web"),
   toggleSidePanel: () => ipcRenderer.send("app:toggle-sidepanel"),
   openIncognito: () => ipcRenderer.send("app:open-incognito"),
+  openCameraViewer: () => ipcRenderer.send("app:open-camera-viewer"),
   openChangelog: () => ipcRenderer.send("app:open-changelog"),
   installUpdate: () => ipcRenderer.send("updater:install"),
   getUpdaterInfo: () => ipcRenderer.invoke("updater:get-info"),

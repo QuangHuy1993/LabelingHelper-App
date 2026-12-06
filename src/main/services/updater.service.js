@@ -4,11 +4,11 @@ const { app } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
 const DEFAULT_CHANGELOG = [
-  "• Chuyển toàn bộ công cụ sang App Desktop độc lập (macOS & Windows).",
-  "• Tối ưu Đếm khung nhanh & ổn định trên máy Windows (bộ đệm 1.500 request, đọc Record linh hoạt, hỗ trợ nhiều tab).",
-  "• Tách phím kéo sát B (Đầu/Trái) & N (Đuôi/Phải), hỗ trợ G kéo khít Rơ-moóc đặc biệt ra sau xe kéo.",
-  "• Hỗ trợ Cửa sổ Ẩn danh (phiên đăng nhập riêng, giữ nguyên toàn bộ phím tắt & đếm khung).",
-  "• Popup mèo quạo xác nhận trước khi bấm Pass / Complete."
+  "• Camera Realtime (nút Camera): Xem 4 khung (2 Cam chính + 2 Focus) hoặc 7 Camera ở cửa sổ rời cho màn hình phụ, chiếu 3D→2D tức thời kể cả xe mới tạo/sửa, cache thông minh siêu nhẹ cho máy 8GB RAM.",
+  "• Bố cục tự động vừa khít màn hình (Full & nửa màn hình không cần cuộn ở chế độ 4 khung).",
+  "• Lưu & tự điền tài khoản Appen (mã hóa bằng Keychain/DPAPI, dùng chung cho cả cửa sổ Ẩn danh).",
+  "• Thanh URL cho phép bấm copy đường dẫn dễ dàng.",
+  "• Fix popup xác nhận nộp bài không bị lặp lại sau khi đã tích xác nhận."
 ].join("\n");
 
 let statusCallback = null;

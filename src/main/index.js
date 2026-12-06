@@ -10,7 +10,10 @@ const {
   goBack,
   goForward,
   reloadWeb,
-  toggleSidePanel
+  toggleSidePanel,
+  openCameraViewer,
+  pushCameraState,
+  getCameraSnapshot
 } = require("./window");
 const { registerIpc } = require("./ipc/register-ipc");
 const store = require("./services/store.service");
@@ -68,7 +71,10 @@ app.whenReady().then(() => {
     goForward,
     reloadWeb,
     toggleSidePanel,
-    openChangelogModal
+    openChangelogModal,
+    openCameraViewer,
+    pushCameraState,
+    getCameraSnapshot
   });
   createMainWindow();
   licenseService.startHeartbeat();

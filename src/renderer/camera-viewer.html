@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Camera Realtime — Labeling Helper</title>
+  <style>
+    :root {
+      --bg: #0b111b;
+      --panel: #111927;
+      --card: #151f30;
+      --border: #223149;
+      --text: #e6eef8;
+      --muted: #8ea3c0;
+      --accent: #36f3ad;
+      --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(54, 243, 173, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(54, 243, 173, 0.35);
+      white-space: nowrap;
+    }
+    .status-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .perf-pill {
+      font-size: 11px;
+      color: var(--blue);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle input { accent-color: var(--accent); cursor: pointer; }
+    .main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+    .grid-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .grid-wrap.scroll-mode {
+      overflow: auto;
+    }
+    .empty-banner {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px dashed rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .empty-banner[hidden] { display: none; }
+    .grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: minmax(0, 1fr);
+      gap: 10px;
+    }
+    .grid.seven-mode {
+      flex: none;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-rows: auto;
+      align-items: start;
+    }
+    .cam {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+    }
+    .grid.seven-mode .cam {
+      height: auto;
+    }
+    .cam.fullscreen-fallback {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      border-radius: 0;
+    }
+    .camtitle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: rgba(15, 23, 42, 0.65);
+      border-bottom: 1px solid var(--border);
+      gap: 8px;
+    }
+    .camname {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      min-width: 0;
+    }
+    .camnum {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(54, 243, 173, 0.14);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .camtools, .focus-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .camtools button, .focus-tools button {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 6px;
+      width: 24px;
+      height: 22px;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+    }
+    .camtools button:hover, .focus-tools button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .zoomread, .focus-strength {
+      font-size: 11px;
+      color: var(--muted);
+      min-width: 36px;
+      text-align: center;
+    }
+    .cam-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .grid.seven-mode .cam-body {
+      flex: none;
+    }
+    .canvaswrap {
+      position: relative;
+      flex: 1.15 1 0;
+      min-height: 0;
+      width: 100%;
+      background: #060a11;
+      overflow: hidden;
+      cursor: grab;
+      container-type: size;
+      display: grid;
+      place-items: center;
+    }
+    .grid.seven-mode .canvaswrap {
+      flex: none;
+      container-type: normal;
+      display: block;
+    }
+    .canvaswrap:active { cursor: grabbing; }
+    .zoomlayer {
+      position: relative;
+      width: min(100cqw, calc(100cqh * var(--cam-ratio-num, 1.7778)));
+      height: min(100cqh, calc(100cqw / var(--cam-ratio-num, 1.7778)));
+      transform-origin: 0 0;
+    }
+    .grid.seven-mode .zoomlayer {
+      width: 100%;
+      height: auto;
+      aspect-ratio: var(--camera-ratio, 16 / 9);
+    }
+    .zoomlayer canvas.main-canvas,
+    .zoomlayer canvas.overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .zoomlayer canvas.overlay-canvas {
+      pointer-events: none;
+    }
+    .camera-focus {
+      flex: 0.85 1 0;
+      min-height: 0;
+      border-top: 1px solid var(--border);
+      padding: 6px 8px;
+      background: #0f1624;
+      display: flex;
+      flex-direction: column;
+    }
+    .grid.seven-mode .camera-focus {
+      flex: none;
+    }
+    .camera-focus[hidden] { display: none; }
+    .focus-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .camera-focus-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .focus-canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      container-type: size;
+      display: grid;
+      place-items: center;
+      background: #05080f;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .grid.seven-mode .focus-canvas-wrap {
+      flex: none;
+      container-type: normal;
+      display: block;
+    }
+    .camera-focus canvas {
+      width: min(100cqw, calc(100cqh * 1.777778));
+      height: min(100cqh, calc(100cqw / 1.777778));
+      border-radius: 6px;
+      background: #05080f;
+      display: block;
+    }
+    .grid.seven-mode .camera-focus canvas {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+    }
+    .focus-hint {
+      display: none;
+    }
+    .attr-pane {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .attr-pane[hidden] { display: none; }
+    .attr-head {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .attr-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+      font-size: 12px;
+    }
+    .attr-label { color: var(--muted); }
+    .attr-value { color: var(--text); text-align: right; font-weight: 600; }
+    .attr-list {
+      display: flex;
+      flex-direction: column;
+    }
+    @media (max-width: 980px) {
+      .main { flex-direction: column; }
+      .attr-pane {
+        width: 100%;
+        max-height: 122px;
+        padding: 8px 12px;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        gap: 4px;
+      }
+      .attr-head {
+        font-size: 12px;
+        padding-bottom: 4px;
+      }
+      .attr-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 2px 14px;
+      }
+      .attr-row {
+        padding: 3px 0;
+        font-size: 11px;
+      }
+      .grid:not(.seven-mode) {
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+      }
+      .grid:not(.seven-mode) .cam-body {
+        flex-direction: row;
+      }
+      .grid:not(.seven-mode) .canvaswrap {
+        flex: 1.12 1 0;
+      }
+      .grid:not(.seven-mode) .camera-focus {
+        flex: 0.88 1 0;
+        border-top: none;
+        border-left: 1px solid var(--border);
+      }
+    }
+    @media (max-width: 640px) {
+      .grid-wrap { overflow: auto; }
+      .grid, .grid.seven-mode {
+        flex: none;
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+      }
+      .cam { height: auto; }
+      .grid:not(.seven-mode) .cam-body { flex-direction: column; }
+      .grid:not(.seven-mode) .camera-focus { border-left: none; border-top: 1px solid var(--border); }
+      .canvaswrap, .focus-canvas-wrap { container-type: normal; display: block; flex: none; }
+      .zoomlayer { width: 100%; height: auto; aspect-ratio: var(--camera-ratio, 16 / 9); }
+      .camera-focus canvas { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge">REALTIME</span>
+        <span class="status-text" id="statusText">Đang chờ kết nối Appen...</span>
+        <span class="perf-pill" id="perfPill">Cache: 0</span>
+      </div>
+      <div class="controls">
+        <label class="toggle"><input type="checkbox" id="allCams" /> 7 Camera</label>
+        <label class="toggle"><input type="checkbox" id="overlayToggle" checked /> Khung 3D</label>
+        <label class="toggle"><input type="checkbox" id="focusToggle" checked /> Focus Zoom</label>
+        <label class="toggle"><input type="checkbox" id="attrToggle" checked /> Thuộc tính</label>
+      </div>
+    </header>
+    <div class="main">
+      <div class="grid-wrap">
+        <div class="empty-banner" id="emptyBanner">
+          Mở bài làm việc trên cửa sổ chính và chọn một vật thể để xem camera realtime.
+        </div>
+        <div class="grid" id="grid"></div>
+      </div>
+      <aside class="attr-pane" id="attrPane">
+        <div class="attr-head" id="attrTitle">Thuộc tính vật thể</div>
+        <div class="attr-list" id="attrContent" style="font-size:12px;color:#8ea3c0;">Chưa chọn vật thể.</div>
+      </aside>
+    </div>
+  </div>
+  <script src="../shared/camera-projection.js"></script>
+  <script src="./camera-viewer.js"></script>
+</body>
+</html>

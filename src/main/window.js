@@ -1,6 +1,6 @@
 "use strict";
 
-const { BaseWindow, WebContentsView } = require("electron");
+const { BaseWindow, BrowserWindow, WebContentsView } = require("electron");
 const path = require("path");
 const CH = require("../shared/ipc-channels");
 const store = require("./services/store.service");
@@ -81,10 +81,15 @@ function createMainWindow(opts = {}) {
 
   const ctx = {
     incognito,
+    partition,
     mainWindow,
     toolbarView,
     webView,
     sidePanelView,
+    cameraWindow: null,
+    cameraState: null,
+    cameraCalibs: null,
+    cameraFramesImages: null,
     sidePanelOpen: true,
     isHtmlFullscreen: false,
     isWinFullscreen: false,
@@ -159,7 +164,7 @@ function createMainWindow(opts = {}) {
       const js = "window.__LH_APPLY_STORE_CHANGES__&&window.__LH_APPLY_STORE_CHANGES__(" + JSON.stringify(changes) + ")";
       for (const frame of webView.webContents.mainFrame.framesInSubtree) {
         try {
-          if (/^https?:\/\/global-autolabeling-service\.evad\.xiaomi\.srv\//i.test(frame.url || "")) {
+          if (/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(frame.url || "")) {
             frame.executeJavaScript(js, true).catch(() => {});
           }
         } catch {}
@@ -172,6 +177,9 @@ function createMainWindow(opts = {}) {
 
   mainWindow.on("closed", () => {
     if (ctx.unsubscribeStore) ctx.unsubscribeStore();
+    if (ctx.cameraWindow && !ctx.cameraWindow.isDestroyed()) {
+      ctx.cameraWindow.close();
+    }
     wcToCtx.delete(toolbarView.webContents.id);
     wcToCtx.delete(webView.webContents.id);
     wcToCtx.delete(sidePanelView.webContents.id);
@@ -234,6 +242,129 @@ function toggleSidePanel(wc) {
   layoutWindow(ctx);
 }
 
+function openCameraViewer(wc) {
+  const ctx = getWindowByWebContents(wc);
+  if (!ctx) return;
+  if (ctx.cameraWindow && !ctx.cameraWindow.isDestroyed()) {
+    if (ctx.cameraWindow.isMinimized()) ctx.cameraWindow.restore();
+    ctx.cameraWindow.show();
+    ctx.cameraWindow.focus();
+    return;
+  }
+
+  const saved = store.get("cameraWindowBounds") || {};
+  const bounds = (saved && typeof saved.cameraWindowBounds === "object") ? saved.cameraWindowBounds : {};
+  const winOpts = {
+    width: Number(bounds.width) >= 640 ? Number(bounds.width) : 1140,
+    height: Number(bounds.height) >= 480 ? Number(bounds.height) : 780,
+    minWidth: 640,
+    minHeight: 480,
+    title: ctx.incognito ? "Camera Realtime (Ẩn danh)" : "Camera Realtime — Labeling Helper",
+    webPreferences: {
+      preload: path.join(__dirname, "../preload/camera-viewer.js"),
+      partition: ctx.partition,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  };
+  if (Number.isFinite(bounds.x) && Number.isFinite(bounds.y)) {
+    winOpts.x = bounds.x;
+    winOpts.y = bounds.y;
+  }
+
+  const camWin = new BrowserWindow(winOpts);
+  camWin.setMenuBarVisibility(false);
+  const camWcId = camWin.webContents.id;
+  ctx.cameraWindow = camWin;
+  wcToCtx.set(camWcId, ctx);
+
+  let saveBoundsTimer = null;
+  const persistBounds = () => {
+    if (saveBoundsTimer) clearTimeout(saveBoundsTimer);
+    saveBoundsTimer = setTimeout(() => {
+      if (camWin.isDestroyed() || camWin.isMinimized() || camWin.isMaximized()) return;
+      try {
+        store.set({ cameraWindowBounds: camWin.getBounds() });
+      } catch {}
+    }, 300);
+  };
+  camWin.on("moved", persistBounds);
+  camWin.on("resized", persistBounds);
+  camWin.on("closed", () => {
+    if (saveBoundsTimer) clearTimeout(saveBoundsTimer);
+    wcToCtx.delete(camWcId);
+    if (ctx.cameraWindow === camWin) ctx.cameraWindow = null;
+  });
+
+  camWin.loadFile(path.join(__dirname, "../renderer/camera-viewer.html"));
+
+  if (ctx.webView && !ctx.webView.webContents.isDestroyed()) {
+    injectIntoXiaomiWebView(ctx.webView.webContents).then(() => {
+      if (ctx.webView.webContents.isDestroyed()) return;
+      const frames = ctx.webView.webContents.mainFrame ? ctx.webView.webContents.mainFrame.framesInSubtree : [];
+      for (const f of frames) {
+        try {
+          if (/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(f.url || "")) {
+            f.executeJavaScript("window.__LH_CAMERA_FORCE_EMIT__&&window.__LH_CAMERA_FORCE_EMIT__()", true).catch(() => {});
+          }
+        } catch {}
+      }
+    }).catch(() => {});
+  }
+}
+
+function pushCameraState(wc, payload) {
+  const ctx = getWindowByWebContents(wc);
+  if (!ctx || !payload || typeof payload !== "object") return;
+
+  if (Array.isArray(payload.calibs) && payload.calibs.length) {
+    ctx.cameraCalibs = payload.calibs;
+  }
+  if (Array.isArray(payload.framesImages) && payload.framesImages.length) {
+    ctx.cameraFramesImages = payload.framesImages;
+  }
+
+  const prev = ctx.cameraState || {};
+  const usePayloadLidar = Boolean(payload.hasLidar) || !prev.hasLidar;
+  const frame = usePayloadLidar ? (Number(payload.frame) || 0) : (Number(prev.frame) || 0);
+  const framesList = ctx.cameraFramesImages;
+
+  const merged = {
+    hasLidar: Boolean(prev.hasLidar || payload.hasLidar),
+    metaVersion: Math.max(Number(prev.metaVersion) || 0, Number(payload.metaVersion) || 0),
+    frame,
+    totalFrames: framesList ? framesList.length : (payload.totalFrames || prev.totalFrames || 0),
+    selectedId: usePayloadLidar ? payload.selectedId : prev.selectedId,
+    displayId: usePayloadLidar ? payload.displayId : prev.displayId,
+    category: usePayloadLidar ? payload.category : prev.category,
+    labels: usePayloadLidar ? payload.labels : prev.labels,
+    cube: usePayloadLidar ? payload.cube : prev.cube,
+    sourceKind: usePayloadLidar ? payload.sourceKind : prev.sourceKind,
+    nearFrame: usePayloadLidar ? payload.nearFrame : prev.nearFrame,
+    objectList: usePayloadLidar ? payload.objectList : prev.objectList,
+    record: payload.record || prev.record || null,
+    calibs: ctx.cameraCalibs || null,
+    frameImages: (framesList && framesList[frame]) || payload.frameImages || prev.frameImages || null,
+    adjacentImages: framesList
+      ? { prev: framesList[frame - 1] || null, next: framesList[frame + 1] || null }
+      : (payload.adjacentImages || prev.adjacentImages || null),
+    at: payload.at || Date.now()
+  };
+
+  ctx.cameraState = merged;
+  if (ctx.cameraWindow && !ctx.cameraWindow.isDestroyed()) {
+    ctx.cameraWindow.webContents.send(CH.CAMERA_STATE_UPDATE, merged);
+  }
+}
+
+function getCameraSnapshot(wc) {
+  const ctx = getWindowByWebContents(wc);
+  if (!ctx || !ctx.cameraState) return null;
+  return Object.assign({}, ctx.cameraState, {
+    calibs: ctx.cameraState.calibs || ctx.cameraCalibs || null
+  });
+}
+
 module.exports = {
   createMainWindow,
   getWindowByWebContents,
@@ -242,5 +373,8 @@ module.exports = {
   goBack,
   goForward,
   reloadWeb,
-  toggleSidePanel
+  toggleSidePanel,
+  openCameraViewer,
+  pushCameraState,
+  getCameraSnapshot
 };

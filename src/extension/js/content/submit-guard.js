@@ -6,8 +6,11 @@
 (function () {
   "use strict";
 
+  if (window.__FC_SUBMIT_GUARD_BOUND__) return;
+  window.__FC_SUBMIT_GUARD_BOUND__ = true;
+
   var C = globalThis.__FC_CONTENT__;
-  var bypassNextClick = false;
+  var bypassUntil = 0;
   var activeModalEl = null;
 
   function isPassOrCompleteButton(el) {
@@ -111,14 +114,19 @@
     okBtn.addEventListener("click", function () {
       if (!checkbox.checked) return;
       closeSubmitGuardModal();
-      bypassNextClick = true;
-      targetBtn.click();
-      setTimeout(function () { bypassNextClick = false; }, 1200);
+      bypassUntil = Date.now() + 2500;
+      var btnToClick = (targetBtn && targetBtn.isConnected)
+        ? targetBtn
+        : document.querySelector("button.task-submit-btn:not(.ant-btn-dangerous)");
+      if (btnToClick) {
+        btnToClick.click();
+      }
     });
   }
 
   document.addEventListener("click", function (ev) {
-    if (bypassNextClick) return;
+    if (!ev || !ev.isTrusted) return;
+    if (Date.now() < bypassUntil) return;
     if (C && typeof C.isLicenseValid === "function" && !C.isLicenseValid()) return;
     var btn = isPassOrCompleteButton(ev.target);
     if (!btn) return;
