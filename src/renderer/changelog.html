@@ -47,6 +47,28 @@
       color: #334155;
       line-height: 1.5;
     }
+    .status-box.ready {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
+      font-weight: 600;
+    }
+    .progress-wrap {
+      margin-top: 8px;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    .progress-wrap[hidden] { display: none; }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7, #10b981);
+      transition: width 0.2s ease;
+    }
     .notes-card {
       flex: 1;
       background: #ffffff;
@@ -102,9 +124,14 @@
 <body>
   <div class="head">
     <h2>Cập nhật &amp; Nhật ký thay đổi</h2>
-    <span class="ver-pill" id="verPill">v2.1.1</span>
+    <span class="ver-pill" id="verPill">v2.1.2</span>
   </div>
-  <div class="status-box" id="statusBox">Đang kiểm tra trạng thái phiên bản...</div>
+  <div class="status-box" id="statusBox">
+    <div id="statusMsg">Đang kiểm tra trạng thái phiên bản...</div>
+    <div class="progress-wrap" id="progressWrap" hidden>
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
   <div class="notes-card">
     <div class="notes-title" id="notesTitle">Nội dung phiên bản</div>
     <pre class="notes-body" id="notesBody"></pre>
@@ -117,34 +144,57 @@
   <script>
     const verPill = document.getElementById("verPill");
     const statusBox = document.getElementById("statusBox");
+    const statusMsg = document.getElementById("statusMsg");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressFill = document.getElementById("progressFill");
     const notesTitle = document.getElementById("notesTitle");
     const notesBody = document.getElementById("notesBody");
     const btnCheck = document.getElementById("btnCheck");
     const btnInstall = document.getElementById("btnInstall");
 
+    function fmtMB(bytes) {
+      return (Number(bytes || 0) / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
     function render(info) {
       if (!info) return;
-      verPill.textContent = "v" + (info.currentVersion || "2.1.0");
+      verPill.textContent = "v" + (info.currentVersion || "2.1.2");
       notesTitle.textContent = info.latestVersion && info.latestVersion !== info.currentVersion
         ? `Phiên bản mới v${info.latestVersion} — Có gì mới?`
-        : `Phiên bản hiện tại v${info.currentVersion || "2.1.0"} — Đã cập nhật`;
+        : `Phiên bản hiện tại v${info.currentVersion || "2.1.2"} — Đã cập nhật`;
       notesBody.textContent = info.releaseNotes || "Không có ghi chú thay đổi.";
 
+      statusBox.classList.remove("ready");
       if (info.state === "downloaded") {
-        statusBox.textContent = `Đã tải xong bản mới v${info.latestVersion}. Bấm nút bên dưới để khởi động lại và cài đặt.`;
+        statusBox.classList.add("ready");
+        statusMsg.textContent = `Đã tải xong bản mới v${info.latestVersion} (100%)! Bấm nút bên dưới để khởi động lại và cài đặt.`;
+        progressWrap.hidden = false;
+        progressFill.style.width = "100%";
         btnInstall.hidden = false;
       } else if (info.state === "downloading") {
-        statusBox.textContent = `Đang tải bản mới v${info.latestVersion || ""}${info.percent != null ? " (" + info.percent + "%)" : "..."}`;
+        const pct = Math.max(0, Math.min(100, Number(info.percent || 0)));
+        const hasTotal = Number(info.total) > 0;
+        const sizeText = hasTotal ? ` (${fmtMB(info.transferred)} / ${fmtMB(info.total)})` : "";
+        const speedText = Number(info.bytesPerSecond) > 0 ? ` · ${fmtMB(info.bytesPerSecond)}/s` : "";
+        statusMsg.textContent = hasTotal
+          ? `Đang tải bản mới v${info.latestVersion || ""} — ${pct}%${sizeText}${speedText}`
+          : `Đang kết nối và tải bản mới v${info.latestVersion || ""} — ${pct}%...`;
+        progressWrap.hidden = false;
+        progressFill.style.width = pct + "%";
         btnInstall.hidden = true;
       } else if (info.state === "checking") {
-        statusBox.textContent = "Đang kiểm tra bản cập nhật từ GitHub Releases...";
+        statusMsg.textContent = "Đang kiểm tra bản cập nhật từ GitHub Releases...";
+        progressWrap.hidden = true;
       } else if (info.state === "dev") {
-        statusBox.textContent = "Đang chạy ở chế độ phát triển (Dev). Khi đóng gói thành bộ cài .exe / .dmg, App sẽ tự động kiểm tra & tải bản mới từ GitHub Releases.";
+        statusMsg.textContent = "Đang chạy ở chế độ phát triển (Dev). Khi đóng gói thành bộ cài .exe / .dmg, App sẽ tự động kiểm tra & tải bản mới từ GitHub Releases.";
+        progressWrap.hidden = true;
         btnInstall.hidden = true;
       } else if (info.state === "error") {
-        statusBox.textContent = "Chưa kiểm tra được bản mới: " + (info.message || "Lỗi mạng");
+        statusMsg.textContent = "Chưa kiểm tra được bản mới: " + (info.message || "Lỗi mạng");
+        progressWrap.hidden = true;
       } else {
-        statusBox.textContent = "Bạn đang dùng phiên bản mới nhất.";
+        statusMsg.textContent = "Bạn đang dùng phiên bản mới nhất.";
+        progressWrap.hidden = true;
         btnInstall.hidden = true;
       }
     }

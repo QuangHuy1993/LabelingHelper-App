@@ -22,14 +22,26 @@ let currentInfo = {
   message: ""
 };
 
+function decodeHtmlEntities(str) {
+  return String(str || "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .trim();
+}
+
 function normalizeReleaseNotes(notes) {
   if (!notes) return DEFAULT_CHANGELOG;
   if (typeof notes === "string") {
-    return notes.replace(/<[^>]+>/g, "").trim() || DEFAULT_CHANGELOG;
+    return decodeHtmlEntities(notes) || DEFAULT_CHANGELOG;
   }
   if (Array.isArray(notes)) {
     return notes
-      .map((n) => (n && (n.note || n.version)) ? String(n.note || n.version).replace(/<[^>]+>/g, "").trim() : "")
+      .map((n) => (n && (n.note || n.version)) ? decodeHtmlEntities(n.note || n.version) : "")
       .filter(Boolean)
       .join("\n\n") || DEFAULT_CHANGELOG;
   }
@@ -75,7 +87,13 @@ function initUpdater(onStatus) {
     });
   });
   autoUpdater.on("download-progress", (p) => {
-    emit({ state: "downloading", percent: Math.round(p.percent || 0) });
+    emit({
+      state: "downloading",
+      percent: Math.round((p && p.percent) || 0),
+      transferred: (p && p.transferred) || 0,
+      total: (p && p.total) || 0,
+      bytesPerSecond: (p && p.bytesPerSecond) || 0
+    });
   });
   autoUpdater.on("update-downloaded", (info) => {
     emit({
@@ -98,6 +116,13 @@ async function checkForUpdates() {
     emit({ state: "dev" });
     return { ok: true, dev: true, info: currentInfo };
   }
+  if (
+    currentInfo.state === "checking" ||
+    currentInfo.state === "downloading" ||
+    currentInfo.state === "downloaded"
+  ) {
+    return { ok: true, info: currentInfo };
+  }
   try {
     await autoUpdater.checkForUpdates();
     return { ok: true, info: currentInfo };
@@ -114,7 +139,7 @@ function getUpdaterInfo() {
 
 function quitAndInstall() {
   if (!app.isPackaged) return;
-  autoUpdater.quitAndInstall(false, true);
+  autoUpdater.quitAndInstall(true, true);
 }
 
 function stopUpdater() {

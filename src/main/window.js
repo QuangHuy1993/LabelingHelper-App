@@ -201,6 +201,11 @@ function sendUpdaterStatus(payload) {
       ctx.toolbarView.webContents.send(CH.UPDATER_STATUS, payload);
     }
   }
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+      win.webContents.send(CH.UPDATER_STATUS, payload);
+    }
+  }
 }
 
 function openXiaomi(wc) {

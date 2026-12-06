@@ -1,6 +1,6 @@
 {
   "name": "labeling-helper-app",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "description": "Labeling Helper Desktop App (macOS & Windows) with GitHub Auto-Update",
   "main": "src/main/index.js",
@@ -10,7 +10,7 @@
     "check": "node --check src/main/index.js && node --check src/main/window.js && node --check src/main/ipc/register-ipc.js && node --check src/main/services/store.service.js && node --check src/main/services/machine-id.service.js && node --check src/main/services/license.service.js && node --check src/main/services/updater.service.js && node --check src/main/services/injector.service.js && node --check src/shared/camera-projection.js && node --check src/preload/camera-viewer.js && node --check src/renderer/camera-viewer.js && node --check src/extension/js/content/main-world-camera-bridge.js && node --check src/extension/js/content/login-autofill.js && node --check src/renderer/chrome-shim.js",
     "build:mac": "electron-builder --mac --arm64 --publish never",
     "build:win": "electron-builder --win --x64 --publish never",
-    "build:all": "electron-builder --mac --arm64 --win --x64 --publish never"
+    "build:all": "npm run build:mac && npm run build:win"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
