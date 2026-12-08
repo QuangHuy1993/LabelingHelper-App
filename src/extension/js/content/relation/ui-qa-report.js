@@ -77,7 +77,7 @@
             res.motion = val;
           } else if (lKey.indexOf("cipo") !== -1) {
             res.cipo = val;
-          } else if (lKey.indexOf("city") !== -1 || lKey.indexOf("do thi") !== -1 || key.indexOf("市政") !== -1) {
+          } else if (lKey === "subname" || lKey.indexOf("city") !== -1 || lKey.indexOf("do thi") !== -1 || key.indexOf("市政") !== -1) {
             res.city = val;
           } else if (lKey.indexOf("cargo") !== -1 || lKey.indexOf("load") !== -1 || lKey.indexOf("hang hoa") !== -1 || key.indexOf("载货") !== -1) {
             res.cargo = val;
@@ -201,16 +201,12 @@
             cipoErrFrames.push({ frame: fNum, cipo: "CIPO" + cipoDigit });
           }
 
-          // Kiểm tra hộp Hợp lệ bắt buộc đủ các thuộc tính (các hộp không hợp lệ không bắt đủ thuộc tính):
-          // 1. valid (hợp lệ - đã kiểm tra qua isValidBox)
-          // 2. occlusion (tỉ lệ che phủ)
-          // 3. motion (động/tĩnh)
-          // 4. cipo (CIPO)
-          // 5. trailed (bị kéo đi) - chỉ áp dụng phương tiện cơ giới, miễn trừ người đi bộ / xe đạp / cọc tiêu
-          // 6. jira (mục tiêu liên quan)
-          // Lưu ý: '市政车辆分类' (Xe đô thị - city) mặc định là 'None' cho người đi bộ, xe đạp, xe con, SUV thông thường,
-          // nên giá trị rỗng/None/không có key trong data đều được coi là hợp lệ (None), không bắt buộc phải điền loại xe đô thị.
-          if (isValidBox) {
+          // Kiểm tra hộp bắt buộc điền đủ thuộc tính:
+          // - Nếu chưa chọn cả valid (rỗng): báo thiếu valid
+          // - Nếu là hộp Hợp lệ: bắt buộc đủ occlusion, motion, cipo, jira, và (với xe cơ giới) subname/city, with_cargo, trailed
+          if (!isValidBox && !isInvalidBox) {
+            missingAttrFrames.push({ frame: fNum, missing: ["Hộp hợp lệ hay không (valid)"] });
+          } else if (isValidBox) {
             var missingProps = [];
             if (!normStr(attrs.occlusion)) missingProps.push("Tỉ lệ che phủ (occlusion)");
             if (!normStr(attrs.motion || attrs.motion_state)) missingProps.push("Động/tĩnh (motion)");
@@ -226,11 +222,20 @@
               cLow.indexOf("xe dap") !== -1 ||
               isConeOrBarrier
             );
-            if (!isNonMotor && !normStr(attrs.trailed)) {
-              missingProps.push("Bị kéo đi (trailed)");
+            if (!isNonMotor) {
+              if (!normStr(attrs.city || attrs.subname)) {
+                missingProps.push("Phân loại xe đô thị (subname)");
+              }
+              if (!normStr(attrs.cargo || attrs.with_cargo)) {
+                missingProps.push("Thuộc tính hàng hóa (with_cargo)");
+              }
+              if (!normStr(attrs.trailed)) {
+                missingProps.push("Bị kéo đi (trailed)");
+              }
             }
 
-            if (attrs.jira == null && attrs.jira_key_obj == null && attrs.jira_key == null) {
+            var jiraVal = attrs.jira != null ? attrs.jira : (attrs.jira_key_obj != null ? attrs.jira_key_obj : attrs.jira_key);
+            if (!normStr(jiraVal)) {
               missingProps.push("Mục tiêu liên quan (jira)");
             }
 
