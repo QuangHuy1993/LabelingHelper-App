@@ -93,6 +93,27 @@ function syncNavStateForCtx(ctx, extra) {
   }, extra || {}));
 }
 
+function setCameraActiveForView(wv, active) {
+  if (!isViewAlive(wv)) return;
+  const val = active ? "true" : "false";
+  const js = "window.__LH_CAMERA_ACTIVE__=" + val + ";window.postMessage({__lhCameraActive:" + val + "},'*');";
+  const frames = wv.webContents.mainFrame ? wv.webContents.mainFrame.framesInSubtree : [];
+  for (const f of frames) {
+    try {
+      if (/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(f.url || "")) {
+        f.executeJavaScript(js, true).catch(() => {});
+      }
+    } catch {}
+  }
+}
+
+function broadcastCameraActive(ctx, active) {
+  if (!ctx || !Array.isArray(ctx.tabs)) return;
+  for (const tab of ctx.tabs) {
+    setCameraActiveForView(tab.webView, active);
+  }
+}
+
 function forceEmitCameraForView(wv) {
   if (!isViewAlive(wv)) return;
   const frames = wv.webContents.mainFrame ? wv.webContents.mainFrame.framesInSubtree : [];
@@ -234,7 +255,11 @@ function createTab(ctx, opts = {}) {
     tab.title = wv.webContents.getTitle() || tab.title;
     if (tab.id === ctx.activeTabId) syncNavStateForCtx(ctx, { loading: false });
     broadcastTabs(ctx);
-    injectIntoXiaomiWebView(wv.webContents);
+    injectIntoXiaomiWebView(wv.webContents).then(() => {
+      if (ctx.cameraWindow && !ctx.cameraWindow.isDestroyed()) {
+        setCameraActiveForView(wv, true);
+      }
+    }).catch(() => {});
   });
   wv.webContents.on("did-navigate-in-page", () => {
     tab.url = wv.webContents.getURL() || tab.url;
@@ -547,13 +572,18 @@ function openCameraViewer(wc) {
   camWin.on("closed", () => {
     if (saveBoundsTimer) clearTimeout(saveBoundsTimer);
     wcToCtx.delete(camWcId);
-    if (ctx.cameraWindow === camWin) ctx.cameraWindow = null;
+    if (ctx.cameraWindow === camWin) {
+      ctx.cameraWindow = null;
+      broadcastCameraActive(ctx, false);
+    }
   });
 
   camWin.loadFile(path.join(__dirname, "../renderer/camera-viewer.html"));
+  broadcastCameraActive(ctx, true);
 
   if (ctx.webView && isViewAlive(ctx.webView)) {
     injectIntoXiaomiWebView(ctx.webView.webContents).then(() => {
+      setCameraActiveForView(ctx.webView, true);
       forceEmitCameraForView(ctx.webView);
     }).catch(() => {});
   }

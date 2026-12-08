@@ -17,6 +17,7 @@
   const overlayEl = $("#overlayToggle");
   const focusEl = $("#focusToggle");
   const attrEl = $("#attrToggle");
+  const hd4kEl = $("#hd4kToggle");
 
   const ATTR_NAMES = {
     valid: "Hộp hợp lệ",
@@ -59,6 +60,7 @@
     None: "None"
   };
 
+  const DECODE_MAX_WIDTH = 2560;
   const CACHE_LIMIT = 24;
   const bitmapCache = P.createLruCache(CACHE_LIMIT, (bmp) => {
     if (bmp && typeof bmp.close === "function") {
@@ -111,14 +113,20 @@
     });
   }
 
-  async function fetchBitmap(url, signal) {
+  async function fetchBitmap(url, signal, expectedWidth) {
     if (!url) return null;
-    const cached = bitmapCache.get(url);
+    const is4k = Boolean(hd4kEl && hd4kEl.checked);
+    const cacheKey = `${is4k ? "4k" : "2k"}:${url}`;
+    const cached = bitmapCache.get(cacheKey);
     if (cached) return { bitmap: cached, fromCache: true };
 
-    if (inflight.has(url)) {
-      const bmp = await inflight.get(url);
-      return { bitmap: bmp, fromCache: false };
+    if (inflight.has(cacheKey)) {
+      try {
+        const bmp = await inflight.get(cacheKey);
+        return { bitmap: bmp, fromCache: false };
+      } catch (err) {
+        if (signal && signal.aborted) throw err;
+      }
     }
 
     const p = (async () => {
@@ -126,30 +134,34 @@
       if (!res.ok) throw new Error("HTTP " + res.status);
       const blob = await res.blob();
       if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
-      const bmp = await createImageBitmap(blob);
-      bitmapCache.set(url, bmp);
+      const shouldDownscale = !is4k && Number(expectedWidth) > DECODE_MAX_WIDTH;
+      const bmp = shouldDownscale
+        ? await createImageBitmap(blob, { resizeWidth: DECODE_MAX_WIDTH, resizeQuality: "high" })
+        : await createImageBitmap(blob);
+      bitmapCache.set(cacheKey, bmp);
       return bmp;
     })();
 
-    inflight.set(url, p);
+    inflight.set(cacheKey, p);
     try {
       const bmp = await p;
       return { bitmap: bmp, fromCache: false };
     } finally {
-      inflight.delete(url);
+      inflight.delete(cacheKey);
     }
   }
 
   function preloadAdjacent(adjacentImages, selectedIndices) {
     if (!adjacentImages || !selectedIndices.length) return;
+    const keyPrefix = (hd4kEl && hd4kEl.checked) ? "4k:" : "2k:";
     const runPreload = () => {
       for (const adj of [adjacentImages.next, adjacentImages.prev]) {
         if (!adj) continue;
         const cams = normalizeCameras(adj, null);
         for (const idx of selectedIndices) {
           const url = cams[idx] && cams[idx].url;
-          if (url && !bitmapCache.has(url) && !inflight.has(url)) {
-            fetchBitmap(url, null).catch(() => {});
+          if (url && !bitmapCache.has(keyPrefix + url) && !inflight.has(keyPrefix + url)) {
+            fetchBitmap(url, null, P.DEFAULT_WIDTHS[idx]).catch(() => {});
           }
         }
       }
@@ -572,7 +584,7 @@
       focusBox._lastDisplayId = idLabel;
 
       if (camInfo.url) {
-        fetchBitmap(camInfo.url, signal).then(({ bitmap, fromCache }) => {
+        fetchBitmap(camInfo.url, signal, cw).then(({ bitmap, fromCache }) => {
           if (gen !== renderGeneration || signal.aborted) return;
           const mainCanvas = card.querySelector("canvas.main-canvas");
           if (mainCanvas.width !== bitmap.width || mainCanvas.height !== bitmap.height) {
@@ -606,6 +618,12 @@
   overlayEl.onchange = () => currentState && renderState(currentState);
   focusEl.onchange = () => currentState && renderState(currentState);
   attrEl.onchange = () => currentState && renderState(currentState);
+  if (hd4kEl) {
+    hd4kEl.onchange = () => {
+      bitmapCache.clear();
+      if (currentState) renderState(currentState);
+    };
+  }
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
