@@ -23,7 +23,27 @@
 
   function isMotionLabelText_(text) {
     var t = C.normAutoValidText_(text);
-    return t.indexOf("动静态属性") !== -1 || t.indexOf("thuộc tính động hoặc tĩnh") !== -1 || t.indexOf("thuoc tinh dong hoac tinh") !== -1;
+    return (
+      t.indexOf("动静态属性") !== -1 ||
+      t.indexOf("thuộc tính động hoặc tĩnh") !== -1 ||
+      t.indexOf("thuoc tinh dong hoac tinh") !== -1 ||
+      t.indexOf("motion") !== -1 ||
+      t.indexOf("dynamic") !== -1
+    );
+  }
+
+  function isMovingStateValue_(val) {
+    var s = String(val || "").trim().toLowerCase();
+    return (
+      s === "moving" ||
+      s === "dynamic" ||
+      s.indexOf("moving") !== -1 ||
+      s.indexOf("dynamic") !== -1 ||
+      s.indexOf("运动") !== -1 ||
+      s.indexOf("行驶") !== -1 ||
+      s.indexOf("chuyển động") !== -1 ||
+      s.indexOf("chuyen dong") !== -1
+    );
   }
 
   function isCityVehicleLabelText_(text) {
@@ -82,6 +102,9 @@
     } else if (want === "static" || want === "parked") {
       want = "parked";
     }
+
+    var isMovingQuery = want === "moving";
+    var isStaticQuery = want === "parked";
 
     var isOccludedQuery = (
       want === "occluded" ||
@@ -177,6 +200,29 @@
           val === "false" || val === "no" || val === "0" ||
           labelText === "false" || labelText === "no" || labelText === "không" || labelText === "否" ||
           labelText.indexOf("không") !== -1 || labelText.indexOf("khong") !== -1 || labelText.indexOf("否") !== -1
+        ) {
+          target = input;
+          break;
+        }
+      }
+      if (isMovingQuery) {
+        if (
+          val === "moving" || val === "dynamic" ||
+          labelText.indexOf("moving") !== -1 || labelText.indexOf("dynamic") !== -1 ||
+          labelText.indexOf("运动") !== -1 || labelText.indexOf("行驶") !== -1 ||
+          labelText.indexOf("chuyển động") !== -1 || labelText.indexOf("chuyen dong") !== -1
+        ) {
+          target = input;
+          break;
+        }
+      }
+      if (isStaticQuery) {
+        if (
+          val === "parked" || val === "static" || val === "stationary" ||
+          labelText.indexOf("parked") !== -1 || labelText.indexOf("static") !== -1 || labelText.indexOf("stationary") !== -1 ||
+          labelText.indexOf("静止") !== -1 || labelText.indexOf("停放") !== -1 ||
+          labelText.indexOf("đứng im") !== -1 || labelText.indexOf("dung im") !== -1 ||
+          labelText === "đỗ" || labelText === "do"
         ) {
           target = input;
           break;
@@ -345,7 +391,7 @@
     }
     var value = action.value;
     if (value === "__toggle_motion__") {
-      value = getCheckedRadioValueInItem_(item) === "moving" ? "parked" : "moving";
+      value = isMovingStateValue_(getCheckedRadioValueInItem_(item)) ? "parked" : "moving";
     } else if (value === "__toggle_occlusion__") {
       value = getToggledOcclusionValue_(item);
     }
@@ -494,7 +540,7 @@
           continue;
         }
         if (actions[i].value === "__toggle_motion__") {
-          actions[i].value = getCheckedRadioValueInItem_(item) === "moving" ? "parked" : "moving";
+          actions[i].value = isMovingStateValue_(getCheckedRadioValueInItem_(item)) ? "parked" : "moving";
         } else if (actions[i].value === "__toggle_occlusion__") {
           actions[i].value = getToggledOcclusionValue_(item);
         }

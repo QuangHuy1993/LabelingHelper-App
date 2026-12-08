@@ -59,9 +59,11 @@
   function isSpecialTrailerCategory(cat) {
     var c = String(cat || "").toLowerCase();
     return c.indexOf("异型拖挂车") !== -1 || c.indexOf("特种拖挂车") !== -1 ||
+           c.indexOf("自行车拖挂") !== -1 ||
            c.indexOf("rơ móoc kết cấu đặc biệt") !== -1 || c.indexOf("rơ moóc kết cấu đặc biệt") !== -1 ||
            c.indexOf("rơ-moóc đặc biệt") !== -1 || c.indexOf("rơ móc đặc biệt") !== -1 ||
-           c.indexOf("special trailer") !== -1;
+           c.indexOf("rơ moóc xe đạp") !== -1 || c.indexOf("rơ móoc xe đạp") !== -1 || c.indexOf("rơ móc xe đạp") !== -1 ||
+           c.indexOf("special trailer") !== -1 || c.indexOf("bicycle trailer") !== -1;
   }
 
   function isDoorCategory(cat) {
@@ -346,15 +348,20 @@
     var fzz = cxr * cyr;
 
     var isWidthMode = (mode === "slide-left" || mode === "slide-right");
-    var expandZ = isWidthMode ? 0 : 0.65;
+    var isTopMode = (mode === "slide-top");
+    var isBottomMode = (mode === "slide-bottom");
+    var isVerticalMode = (isTopMode || isBottomMode);
+    var expandZ = (isWidthMode || isVerticalMode) ? 0 : 0.65;
     var expandX = isWidthMode ? 0.55 : 0;
-    var halfW = (dx / 2) * (isWidthMode ? 1 : 0.96) + expandX;
-    var minLocalY = -(dy / 2) + 0.12;
-    var maxLocalY = (dy / 2) * 0.98;
-    var maxLocalZ = (dz / 2) * (isWidthMode ? 0.96 : 1) + expandZ;
-    var maxRadius = Math.hypot(halfW, dy / 2, maxLocalZ) + 0.1;
+    var minLocalY = isBottomMode ? (-(dy / 2) - 0.55) : (-(dy / 2) + 0.12);
+    var maxLocalY = isTopMode ? ((dy / 2) + 0.55) : ((dy / 2) * (isBottomMode ? 0.85 : 0.98));
+    var halfW = (dx / 2) * ((isWidthMode || isVerticalMode) ? 0.94 : 0.96) + expandX;
+    var maxLocalZ = (dz / 2) * ((isWidthMode || isVerticalMode) ? 0.95 : 1) + expandZ;
+    var maxRadius = Math.hypot(halfW, Math.max(dy / 2, Math.abs(minLocalY), maxLocalY), maxLocalZ) + 0.1;
 
     var axisList = [];
+    var widthPoints = [];
+    var verticalYs = [];
     var len = pointsArray.length - (pointsArray.length % 3);
     for (var i = 0; i < len; i += 3) {
       var px = pointsArray[i] - cx;
@@ -370,23 +377,168 @@
       if (ly < minLocalY || ly > maxLocalY) continue;
       var lz = px * fzx + py * fzy + pz * fzz;
       if (lz > maxLocalZ || lz < -maxLocalZ) continue;
-      axisList.push(isWidthMode ? lx : lz);
+      if (isWidthMode) {
+        widthPoints.push({ x: lx, yNorm: (ly + dy / 2) / dy, z: lz });
+      } else if (isVerticalMode) {
+        verticalYs.push(ly);
+      } else {
+        axisList.push(lz);
+      }
     }
 
-    var isSlideMode = (mode === "slide-front" || mode === "slide-back" || isWidthMode);
-    var n = axisList.length;
+    function pickClusteredWidthBounds(pts) {
+      var m = pts.length;
+      if (!m) return null;
+      var sorted = pts.slice().sort(function (a, b) { return a.x - b.x; });
+      var win = 0.08;
+      var isDense = m >= 45;
+
+      if (!isDense) {
+        var loSparse = sorted[0].x;
+        var hiSparse = sorted[m - 1].x;
+        if (m >= 10 && (sorted[1].x - sorted[0].x) > 0.28) loSparse = sorted[1].x;
+        if (m >= 10 && (sorted[m - 1].x - sorted[m - 2].x) > 0.28) hiSparse = sorted[m - 2].x;
+        return { minVal: loSparse, maxVal: hiSparse };
+      }
+
+      var minCluster = 3;
+      var lo = sorted[0].x;
+      var hi = sorted[m - 1].x;
+      var foundLo = false;
+      var foundHi = false;
+
+      for (var a = 0; a < m; a++) {
+        var endIdx = a + minCluster - 1;
+        if (endIdx < m && (sorted[endIdx].x - sorted[a].x) <= win) {
+          var minZLo = sorted[a].z;
+          var maxZLo = sorted[a].z;
+          for (var za = a; za < m && (sorted[za].x - sorted[a].x) <= win; za++) {
+            if (sorted[za].z < minZLo) minZLo = sorted[za].z;
+            if (sorted[za].z > maxZLo) maxZLo = sorted[za].z;
+          }
+          if ((maxZLo - minZLo) >= 0.20) {
+            lo = sorted[a].x;
+            foundLo = true;
+            break;
+          }
+        }
+      }
+      if (!foundLo) {
+        for (var a2 = 0; a2 < m; a2++) {
+          var endIdx2 = a2 + minCluster - 1;
+          if (endIdx2 < m && (sorted[endIdx2].x - sorted[a2].x) <= win) {
+            lo = sorted[a2].x;
+            break;
+          }
+        }
+      }
+
+      for (var b = m - 1; b >= 0; b--) {
+        var startIdx = b - (minCluster - 1);
+        if (startIdx >= 0 && (sorted[b].x - sorted[startIdx].x) <= win) {
+          var minZHi = sorted[b].z;
+          var maxZHi = sorted[b].z;
+          for (var zb = b; zb >= 0 && (sorted[b].x - sorted[zb].x) <= win; zb--) {
+            if (sorted[zb].z < minZHi) minZHi = sorted[zb].z;
+            if (sorted[zb].z > maxZHi) maxZHi = sorted[zb].z;
+          }
+          if ((maxZHi - minZHi) >= 0.20) {
+            hi = sorted[b].x;
+            foundHi = true;
+            break;
+          }
+        }
+      }
+      if (!foundHi) {
+        for (var b2 = m - 1; b2 >= 0; b2--) {
+          var startIdx2 = b2 - (minCluster - 1);
+          if (startIdx2 >= 0 && (sorted[b2].x - sorted[startIdx2].x) <= win) {
+            hi = sorted[b2].x;
+            break;
+          }
+        }
+      }
+      return { minVal: lo, maxVal: hi };
+    }
+
+    function pickRoofTopY(ys) {
+      var m = ys.length;
+      if (!m) return null;
+      ys.sort(function (a, b) { return b - a; });
+      if (m < 25) {
+        if (m >= 12 && (ys[0] - ys[1]) > 0.25) return ys[1];
+        return ys[0];
+      }
+      var win = 0.08;
+      for (var i = 0; i < m - 2; i++) {
+        if ((ys[i] - ys[i + 2]) <= win) {
+          if (i > 0 && (ys[0] - ys[i]) <= 0.14) return ys[0];
+          return ys[i];
+        }
+      }
+      return (ys[0] - ys[1]) > 0.14 ? ys[1] : ys[0];
+    }
+
+    function pickWheelBottomY(ys) {
+      var m = ys.length;
+      if (!m) return null;
+      ys.sort(function (a, b) { return a - b; });
+      if (m < 25) {
+        if (m >= 12 && (ys[1] - ys[0]) > 0.25) return ys[1];
+        return ys[0];
+      }
+      var win = 0.08;
+      for (var i = 0; i < m - 2; i++) {
+        if ((ys[i + 2] - ys[i]) <= win) {
+          if (i > 0 && (ys[i] - ys[0]) <= 0.12) return ys[0];
+          return ys[i];
+        }
+      }
+      return (ys[1] - ys[0]) > 0.12 ? ys[1] : ys[0];
+    }
+
+    var isSlideMode = (mode === "slide-front" || mode === "slide-back" || isWidthMode || isVerticalMode);
+    var n = isWidthMode ? widthPoints.length : (isVerticalMode ? verticalYs.length : axisList.length);
     if (n < (isSlideMode ? 1 : 5)) return null;
 
-    axisList.sort(function (a, b) { return a - b; });
-    var trim = (!isSlideMode && n >= 20) ? Math.max(1, Math.floor(n * 0.01)) : 0;
-    var minVal = axisList[trim];
-    var maxVal = axisList[n - 1 - trim];
+    var minVal;
+    var maxVal;
+    if (isWidthMode) {
+      var lowerPts = [];
+      var midPts = [];
+      for (var wi = 0; wi < widthPoints.length; wi++) {
+        var wp = widthPoints[wi];
+        if (wp.yNorm >= 0.12 && wp.yNorm <= 0.52) lowerPts.push(wp);
+        if (wp.yNorm >= 0.14 && wp.yNorm <= 0.85) midPts.push(wp);
+      }
+      var pool = lowerPts.length >= 45
+        ? lowerPts
+        : (midPts.length >= 3 ? midPts : widthPoints);
+      var picked = pickClusteredWidthBounds(pool);
+      if (!picked) return null;
+      minVal = picked.minVal;
+      maxVal = picked.maxVal;
+    } else if (isTopMode) {
+      maxVal = pickRoofTopY(verticalYs);
+      if (maxVal == null) return null;
+      minVal = maxVal;
+    } else if (isBottomMode) {
+      minVal = pickWheelBottomY(verticalYs);
+      if (minVal == null) return null;
+      maxVal = minVal;
+    } else {
+      axisList.sort(function (a, b) { return a - b; });
+      var trim = (!isSlideMode && n >= 20) ? Math.max(1, Math.floor(n * 0.01)) : 0;
+      minVal = axisList[trim];
+      maxVal = axisList[n - 1 - trim];
+    }
     if (maxVal < minVal) return null;
 
     var padding = 0.004;
     var newLength = dz;
     var offsetZ = 0;
     var offsetX = 0;
+    var offsetY = 0;
     if (mode === "slide-front") {
       offsetZ = maxVal + (padding / 2) - (dz / 2);
     } else if (mode === "slide-back") {
@@ -395,6 +547,10 @@
       offsetX = maxVal + (padding / 2) - (dx / 2);
     } else if (mode === "slide-left") {
       offsetX = minVal - (padding / 2) + (dx / 2);
+    } else if (mode === "slide-top") {
+      offsetY = maxVal + (padding / 2) - (dy / 2);
+    } else if (mode === "slide-bottom") {
+      offsetY = minVal - (padding / 2) + (dy / 2);
     } else {
       newLength = Math.max(0.4, (maxVal - minVal) + padding);
       offsetZ = (minVal + maxVal) / 2;
@@ -402,9 +558,9 @@
 
     return {
       position: {
-        x: cx + fzx * offsetZ + rxx * offsetX,
-        y: cy + fzy * offsetZ + rxy * offsetX,
-        z: cz + fzz * offsetZ + rxz * offsetX
+        x: cx + fzx * offsetZ + rxx * offsetX + uyx * offsetY,
+        y: cy + fzy * offsetZ + rxy * offsetX + uyy * offsetY,
+        z: cz + fzz * offsetZ + rxz * offsetX + uyz * offsetY
       },
       dimension: { x: dx, y: dy, z: newLength },
       pointCount: n
@@ -458,7 +614,9 @@
     return "SIDE";
   }
 
-  function fitSelectedCubeLength(direction) {
+  var lastMKeyState = { selId: null, frame: null, mode: null };
+
+  function fitSelectedCubeLength(direction, forceBottom) {
     var li = window.lidarInstances;
     if (!li || !li.instancesTree || typeof li.updateCube !== "function") {
       showToast("Không tìm thấy lidarInstances!", true);
@@ -493,7 +651,16 @@
 
     var mode;
     var toastLabel;
-    if (viewGroup === "FRONT") {
+    if (direction === "vertical") {
+      var useBottom = Boolean(forceBottom) || (
+        lastMKeyState.selId === selId &&
+        lastMKeyState.frame === curFrame &&
+        lastMKeyState.mode === "slide-top"
+      );
+      mode = useBottom ? "slide-bottom" : "slide-top";
+      lastMKeyState = { selId: selId, frame: curFrame, mode: mode };
+      toastLabel = useBottom ? "[BOTTOM] Đã kéo sát bánh xe #" : "[TOP] Đã kéo sát nóc xe #";
+    } else if (viewGroup === "FRONT") {
       mode = isFrontOrLeft ? "slide-left" : "slide-right";
       toastLabel = isFrontOrLeft ? "[FRONT] Đã kéo sát mép Trái #" : "[FRONT] Đã kéo sát mép Phải #";
     } else {
@@ -522,9 +689,10 @@
     var snapFrontKey = normalizeHotkey(ds && ds.fcSnapFrontKey, "b");
     var snapBackKey = normalizeHotkey(ds && ds.fcSnapBackKey, "n");
     var isG = ev.code === "KeyG";
-    var isSnapFront = !isG && matchesHotkey(ev, snapFrontKey);
-    var isSnapBack = !isG && !isSnapFront && matchesHotkey(ev, snapBackKey);
-    if (!isG && !isSnapFront && !isSnapBack) return;
+    var isM = ev.code === "KeyM" || String(ev.key || "").toLowerCase() === "m";
+    var isSnapFront = !isG && !isM && matchesHotkey(ev, snapFrontKey);
+    var isSnapBack = !isG && !isM && !isSnapFront && matchesHotkey(ev, snapBackKey);
+    if (!isG && !isM && !isSnapFront && !isSnapBack) return;
     if (!window.lidarInstances) return;
 
     if (!ds || ds.fcLicensed !== "1") {
@@ -537,6 +705,8 @@
     ev.stopImmediatePropagation();
     if (isG) {
       snapSelectedPair(!!ev.shiftKey);
+    } else if (isM) {
+      fitSelectedCubeLength("vertical", !!ev.shiftKey);
     } else if (isSnapFront) {
       fitSelectedCubeLength("front");
     } else {

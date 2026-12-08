@@ -271,9 +271,17 @@
     }
   });
 
+  function isLoginRoute() {
+    return /\/user\/login/i.test(location.href);
+  }
+
   var obs = new MutationObserver(function () {
+    if (!isLoginRoute()) return;
     attachLoginUI();
   });
   obs.observe(document.documentElement, { childList: true, subtree: true });
-  attachLoginUI();
+  window.addEventListener("hashchange", function () {
+    if (isLoginRoute()) attachLoginUI();
+  });
+  if (isLoginRoute()) attachLoginUI();
 })();

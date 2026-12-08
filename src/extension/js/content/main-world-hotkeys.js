@@ -73,13 +73,12 @@
     } catch (eUpper) {}
   })();
 
-  // Disable 'M' and '/' key shortcuts across the web application
+  // Disable '/' key shortcut across the web application ('M' is handled by snap-top in main-world-snap.js)
   (function disableWebShortcutKeys() {
     function blockKeys(e) {
       var k = e.key ? e.key.toLowerCase() : "";
-      var isM = e.code === "KeyM" || k === "m";
       var isSlash = e.code === "Slash" || k === "/";
-      if (isM || isSlash) {
+      if (isSlash) {
         var target = e.target;
         var isInput = target && (
           target.tagName === "INPUT" ||

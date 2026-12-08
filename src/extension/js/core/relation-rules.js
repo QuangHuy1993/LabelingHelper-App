@@ -298,6 +298,7 @@
     var maxRadius = Math.hypot(halfW, dy / 2, maxLocalZ) + 0.1;
 
     var axisList = [];
+    var widthPoints = [];
     var len = pointsArray.length - (pointsArray.length % 3);
     for (var i = 0; i < len; i += 3) {
       var px = pointsArray[i] - cx;
@@ -314,18 +315,66 @@
       var lz = px * fzx + py * fzy + pz * fzz;
       if (lz > maxLocalZ || lz < -maxLocalZ) continue;
 
-      axisList.push(isWidthMode ? lx : lz);
+      if (isWidthMode) {
+        widthPoints.push({ x: lx, yNorm: (ly + dy / 2) / dy });
+      } else {
+        axisList.push(lz);
+      }
+    }
+
+    function pickClusteredBounds(xs) {
+      var m = xs.length;
+      if (!m) return null;
+      xs.sort(function (a, b) { return a - b; });
+      var minCluster = m >= 20 ? 3 : (m >= 8 ? 2 : 1);
+      var win = 0.08;
+      var lo = xs[0];
+      var hi = xs[m - 1];
+      if (minCluster > 1) {
+        for (var a = 0; a < m; a++) {
+          var endIdx = a + minCluster - 1;
+          if (endIdx < m && (xs[endIdx] - xs[a]) <= win) {
+            lo = xs[a];
+            break;
+          }
+        }
+        for (var b = m - 1; b >= 0; b--) {
+          var startIdx = b - (minCluster - 1);
+          if (startIdx >= 0 && (xs[b] - xs[startIdx]) <= win) {
+            hi = xs[b];
+            break;
+          }
+        }
+      }
+      return { minVal: lo, maxVal: hi };
     }
 
     var isSlideMode = (mode === "slide-front" || mode === "slide-back" || isWidthMode);
-    var n = axisList.length;
+    var n = isWidthMode ? widthPoints.length : axisList.length;
     if (n < (isSlideMode ? 1 : 5)) return null;
 
-    axisList.sort(function (a, b) { return a - b; });
-    // Slide modes use exact outermost points (no trim) so zero points are cut off
-    var trim = (!isSlideMode && n >= 20) ? Math.max(1, Math.floor(n * 0.01)) : 0;
-    var minVal = axisList[trim];
-    var maxVal = axisList[n - 1 - trim];
+    var minVal;
+    var maxVal;
+    if (isWidthMode) {
+      var lowerXs = [];
+      var allXs = [];
+      for (var wi = 0; wi < widthPoints.length; wi++) {
+        allXs.push(widthPoints[wi].x);
+        if (widthPoints[wi].yNorm >= 0.12 && widthPoints[wi].yNorm <= 0.52) {
+          lowerXs.push(widthPoints[wi].x);
+        }
+      }
+      var picked = lowerXs.length >= 5 ? pickClusteredBounds(lowerXs) : pickClusteredBounds(allXs);
+      if (!picked) return null;
+      minVal = picked.minVal;
+      maxVal = picked.maxVal;
+    } else {
+      axisList.sort(function (a, b) { return a - b; });
+      // Slide modes use exact outermost points (no trim) so zero points are cut off
+      var trim = (!isSlideMode && n >= 20) ? Math.max(1, Math.floor(n * 0.01)) : 0;
+      minVal = axisList[trim];
+      maxVal = axisList[n - 1 - trim];
+    }
     if (maxVal < minVal) return null;
 
     var padding = 0.004;

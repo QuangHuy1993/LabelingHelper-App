@@ -72,6 +72,22 @@ function buildContentBundle() {
 (function() {
   if (window.__LH_INJECTED__) return;
   window.__LH_INJECTED__ = true;
+  if (/\\/appen\\/mashup\\/|task-start/i.test(location.href)) {
+    window.close = function() {
+      var b = window.electronBridge;
+      if (b && typeof b.closeSelfTab === "function") {
+        b.closeSelfTab();
+        return;
+      }
+      var fallbackUrl = location.origin + "/appen/ui#/worker-jobs/tasks/in-progress";
+      try {
+        if (document.referrer && /\\/appen\\/ui/i.test(document.referrer)) {
+          fallbackUrl = document.referrer;
+        }
+      } catch (e) {}
+      location.replace(fallbackUrl);
+    };
+  }
   if (${JSON.stringify(cachedRelationCss)} && !document.getElementById("__lh_relation_css__")) {
     var stEl = document.createElement("style");
     stEl.id = "__lh_relation_css__";
@@ -170,6 +186,8 @@ async function injectIntoXiaomiWebView(webContents) {
     const url = frame.url || "";
     if (!/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(url)) continue;
     try {
+      const already = await frame.executeJavaScript("Boolean(window.__LH_INJECTED__)", true);
+      if (already) continue;
       await frame.executeJavaScript(bundle, true);
     } catch (err) {
       console.error("[Injector] Frame failed:", url, err && err.message ? err.message : err);

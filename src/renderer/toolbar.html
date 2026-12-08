@@ -6,15 +6,106 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      height: 54px;
+      height: 86px;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #e8f0fe;
+      border-bottom: 1px solid #dbeafe;
+      user-select: none;
+      overflow: hidden;
+    }
+    .tab-strip {
+      height: 34px;
+      padding: 4px 10px 0;
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      background: #e2e8f0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tab-strip::-webkit-scrollbar { display: none; }
+    .tab-item {
+      height: 29px;
+      max-width: 210px;
+      min-width: 96px;
+      padding: 0 8px 0 11px;
+      border-radius: 8px 8px 0 0;
+      background: rgba(255, 255, 255, 0.55);
+      color: #475569;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-bottom: none;
+      transition: background 0.14s ease, color 0.14s ease;
+      flex: 0 1 180px;
+    }
+    .tab-item:hover { background: rgba(255, 255, 255, 0.85); color: #0f172a; }
+    .tab-item.active {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+      font-weight: 700;
+    }
+    .tab-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tab-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #0284c7;
+      flex: none;
+      animation: pulse 0.9s ease-in-out infinite;
+    }
+    .tab-close {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+      flex: none;
+    }
+    .tab-close:hover { background: #fee2e2; color: #dc2626; }
+    .tab-add {
+      width: 26px;
+      height: 26px;
+      margin-bottom: 2px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 17px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex: none;
+    }
+    .tab-add:hover { background: rgba(255, 255, 255, 0.75); color: #0284c7; }
+    .nav-bar {
+      height: 52px;
       padding: 0 14px;
       display: flex;
       align-items: center;
       gap: 8px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: linear-gradient(180deg, #ffffff 0%, #f4f8ff 100%);
-      border-bottom: 1px solid #dbeafe;
-      user-select: none;
     }
     .nav-group { display: flex; align-items: center; gap: 4px; }
     .icon-btn {
@@ -122,26 +213,31 @@
   </style>
 </head>
 <body>
-  <div class="nav-group">
-    <button class="icon-btn" id="btnBack" title="Quay lại" disabled>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
-    </button>
-    <button class="icon-btn" id="btnForward" title="Tiến tới" disabled>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-    </button>
-    <button class="icon-btn" id="btnReload" title="Tải lại">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-    </button>
+  <div class="tab-strip" id="tabStrip">
+    <button class="tab-add" id="btnNewTab" title="Mở tab mới">+</button>
   </div>
-  <span class="incognito-badge" id="incognitoBadge" hidden>Ẩn danh</span>
-  <span class="loading-pill" id="loadingPill" hidden><span class="loading-dot"></span>Loading...</span>
-  <input type="text" class="url-pill" id="urlText" readonly value='Sẵn sàng — Bấm "Đăng nhập" để mở trang làm việc' title="Bấm vào để chọn và copy URL" />
-  <button class="btn-update" id="btnUpdate" hidden></button>
-  <button class="btn-primary" id="btnLogin">Đăng nhập</button>
-  <button class="btn-panel" id="btnChangelog" title="Xem có gì mới &amp; kiểm tra cập nhật">v2.1.3</button>
-  <button class="btn-panel" id="btnCamera" title="Mở cửa sổ Camera Realtime (có thể kéo sang màn hình phụ)">Camera</button>
-  <button class="btn-panel" id="btnIncognito" title="Mở cửa sổ ẩn danh riêng để đăng nhập tài khoản/bài khác mà vẫn đủ tool">Ẩn danh</button>
-  <button class="btn-panel" id="btnToggle">Ẩn/Hiện Panel</button>
+  <div class="nav-bar">
+    <div class="nav-group">
+      <button class="icon-btn" id="btnBack" title="Quay lại" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+      </button>
+      <button class="icon-btn" id="btnForward" title="Tiến tới" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </button>
+      <button class="icon-btn" id="btnReload" title="Tải lại">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      </button>
+    </div>
+    <span class="incognito-badge" id="incognitoBadge" hidden>Ẩn danh</span>
+    <span class="loading-pill" id="loadingPill" hidden><span class="loading-dot"></span>Loading...</span>
+    <input type="text" class="url-pill" id="urlText" readonly value='Sẵn sàng — Bấm "Đăng nhập" để mở trang làm việc' title="Bấm vào để chọn và copy URL" />
+    <button class="btn-update" id="btnUpdate" hidden></button>
+    <button class="btn-primary" id="btnLogin">Đăng nhập</button>
+    <button class="btn-panel" id="btnChangelog" title="Xem có gì mới &amp; kiểm tra cập nhật">v2.1.4</button>
+    <button class="btn-panel" id="btnCamera" title="Mở cửa sổ Camera Realtime (có thể kéo sang màn hình phụ)">Camera</button>
+    <button class="btn-panel" id="btnIncognito" title="Mở cửa sổ ẩn danh riêng để đăng nhập tài khoản/bài khác mà vẫn đủ tool">Ẩn danh</button>
+    <button class="btn-panel" id="btnToggle">Ẩn/Hiện Panel</button>
+  </div>
   <script>
     const isIncognito = new URLSearchParams(location.search).get("incognito") === "1";
     if (isIncognito) document.getElementById("incognitoBadge").hidden = false;
@@ -182,6 +278,47 @@
     document.getElementById("btnToggle").addEventListener("click", () => window.electronApp.toggleSidePanel());
     btnUpdate.addEventListener("click", () => window.electronApp.openChangelog());
 
+    const tabStrip = document.getElementById("tabStrip");
+    const btnNewTab = document.getElementById("btnNewTab");
+    btnNewTab.addEventListener("click", () => window.electronApp.newTab());
+
+    function renderTabList(payload) {
+      if (!payload || !Array.isArray(payload.tabs)) return;
+      Array.from(tabStrip.querySelectorAll(".tab-item")).forEach((n) => n.remove());
+      for (const tab of payload.tabs) {
+        const el = document.createElement("div");
+        el.className = "tab-item" + (tab.id === payload.activeTabId ? " active" : "");
+        el.title = tab.url || tab.title || "";
+        el.addEventListener("click", () => window.electronApp.switchTab(tab.id));
+
+        if (tab.loading) {
+          const dot = document.createElement("span");
+          dot.className = "tab-dot";
+          el.appendChild(dot);
+        }
+        const titleEl = document.createElement("span");
+        titleEl.className = "tab-title";
+        titleEl.textContent = tab.title || "Tab mới";
+        el.appendChild(titleEl);
+
+        if (payload.tabs.length > 1) {
+          const closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "tab-close";
+          closeBtn.textContent = "×";
+          closeBtn.title = "Đóng tab";
+          closeBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            window.electronApp.closeTab(tab.id);
+          });
+          el.appendChild(closeBtn);
+        }
+
+        tabStrip.insertBefore(el, btnNewTab);
+      }
+    }
+    window.electronApp.onTabList(renderTabList);
+
     urlText.addEventListener("click", () => {
       urlText.select();
     });
@@ -195,6 +332,9 @@
       if (state.url && !state.url.startsWith("file://")) {
         urlText.value = state.url;
         btnLogin.hidden = true;
+      } else {
+        urlText.value = 'Sẵn sàng — Bấm "Đăng nhập" để mở trang làm việc';
+        btnLogin.hidden = false;
       }
     });
     window.electronApp.onLoadError((err) => {

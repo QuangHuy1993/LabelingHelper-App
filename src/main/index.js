@@ -12,6 +12,10 @@ const {
   reloadWeb,
   toggleSidePanel,
   openCameraViewer,
+  newTab,
+  switchTab,
+  closeTab,
+  closeSelfTab,
   pushCameraState,
   getCameraSnapshot
 } = require("./window");
@@ -88,6 +92,10 @@ app.whenReady().then(() => {
     toggleSidePanel,
     openChangelogModal,
     openCameraViewer,
+    newTab,
+    switchTab,
+    closeTab,
+    closeSelfTab,
     pushCameraState,
     getCameraSnapshot
   });

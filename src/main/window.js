@@ -7,8 +7,19 @@ const store = require("./services/store.service");
 const { injectIntoXiaomiWebView } = require("./services/injector.service");
 
 const TARGET_URL = "http://global-autolabeling-service.evad.xiaomi.srv/appen/ui#/user/login";
-const TOOLBAR_HEIGHT = 54;
+const TASKS_LIST_URL = "http://global-autolabeling-service.evad.xiaomi.srv/appen/ui#/worker-jobs/tasks/in-progress";
+const TOOLBAR_HEIGHT = 86;
 const SIDEPANEL_WIDTH = 390;
+
+let nextTabId = 1;
+
+function isTaskStartUrl(u) {
+  return typeof u === "string" && /\/appen\/mashup\/|task-start/i.test(u);
+}
+
+function isTasksListUrl(u) {
+  return typeof u === "string" && /\/appen\/ui#\//i.test(u) && !/\/user\/login/i.test(u);
+}
 
 const windows = new Set();
 const wcToCtx = new Map();
@@ -23,8 +34,272 @@ function layoutWindow(ctx) {
   const contentH = Math.max(0, height - barH);
 
   ctx.toolbarView.setBounds({ x: 0, y: 0, width: full ? 0 : width, height: barH });
-  ctx.webView.setBounds({ x: 0, y: barH, width: Math.max(0, width - panelW), height: contentH });
+  for (const tab of ctx.tabs) {
+    if (isViewAlive(tab.webView)) {
+      const isActive = tab.id === ctx.activeTabId;
+      tab.webView.setBounds({ x: 0, y: barH, width: Math.max(0, width - panelW), height: contentH });
+      tab.webView.setVisible(isActive);
+    }
+  }
   ctx.sidePanelView.setBounds({ x: Math.max(0, width - panelW), y: barH, width: panelW, height: contentH });
+}
+
+function getActiveTab(ctx) {
+  if (!ctx || !Array.isArray(ctx.tabs)) return null;
+  return ctx.tabs.find((t) => t.id === ctx.activeTabId) || ctx.tabs[0] || null;
+}
+
+function deriveTabTitle(url, rawTitle) {
+  if (rawTitle && rawTitle !== "welcome.html" && !/^https?:\/\//i.test(rawTitle) && rawTitle !== "about:blank") {
+    return rawTitle;
+  }
+  if (!url) return "Tab mới";
+  if (url.startsWith("file://")) return "Trang chủ";
+  if (/qa-task-start/i.test(url)) return "QA Task";
+  if (/\/appen\/mashup\//i.test(url)) return "Làm bài";
+  if (/worker-jobs\/tasks/i.test(url)) return "Danh sách bài";
+  if (/\/user\/login/i.test(url)) return "Đăng nhập";
+  return "Appen";
+}
+
+function broadcastTabs(ctx) {
+  if (!ctx || !isViewAlive(ctx.toolbarView)) return;
+  ctx.toolbarView.webContents.send(CH.APP_TAB_LIST, {
+    activeTabId: ctx.activeTabId,
+    tabs: ctx.tabs.map((t) => ({
+      id: t.id,
+      title: deriveTabTitle(t.url, t.title),
+      url: t.url || "",
+      loading: !!t.loading
+    }))
+  });
+}
+
+function syncNavStateForCtx(ctx, extra) {
+  const active = getActiveTab(ctx);
+  if (!active || !isViewAlive(active.webView) || !isViewAlive(ctx.toolbarView)) return;
+  const wc = active.webView.webContents;
+  const currentUrl = wc.getURL();
+  active.url = currentUrl;
+  if (isTasksListUrl(currentUrl)) {
+    ctx.lastAppenListUrl = currentUrl;
+  }
+  const nativeCanGoBack = wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack();
+  ctx.toolbarView.webContents.send(CH.APP_NAV_STATE, Object.assign({
+    url: currentUrl,
+    canGoBack: nativeCanGoBack || isTaskStartUrl(currentUrl),
+    canGoForward: wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward(),
+    loading: wc.isLoading()
+  }, extra || {}));
+}
+
+function setCameraActiveForView(wv, active) {
+  if (!isViewAlive(wv)) return;
+  const val = active ? "true" : "false";
+  const js = "window.__LH_CAMERA_ACTIVE__=" + val + ";window.postMessage({__lhCameraActive:" + val + "},'*');";
+  const frames = wv.webContents.mainFrame ? wv.webContents.mainFrame.framesInSubtree : [];
+  for (const f of frames) {
+    try {
+      if (/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(f.url || "")) {
+        f.executeJavaScript(js, true).catch(() => {});
+      }
+    } catch {}
+  }
+}
+
+function broadcastCameraActive(ctx, active) {
+  if (!ctx || !Array.isArray(ctx.tabs)) return;
+  for (const tab of ctx.tabs) {
+    setCameraActiveForView(tab.webView, active);
+  }
+}
+
+function forceEmitCameraForView(wv) {
+  if (!isViewAlive(wv)) return;
+  const frames = wv.webContents.mainFrame ? wv.webContents.mainFrame.framesInSubtree : [];
+  for (const f of frames) {
+    try {
+      if (/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(f.url || "")) {
+        f.executeJavaScript("window.__LH_CAMERA_FORCE_EMIT__&&window.__LH_CAMERA_FORCE_EMIT__()", true).catch(() => {});
+      }
+    } catch {}
+  }
+}
+
+function activateTab(ctx, tabId) {
+  if (!ctx) return;
+  const target = ctx.tabs.find((t) => t.id === tabId);
+  if (!target) return;
+  ctx.activeTabId = target.id;
+  layoutWindow(ctx);
+  syncNavStateForCtx(ctx);
+  broadcastTabs(ctx);
+  if (ctx.cameraWindow && !ctx.cameraWindow.isDestroyed()) {
+    forceEmitCameraForView(target.webView);
+  }
+}
+
+function removeTabFromCtx(ctx, tabId) {
+  if (!ctx) return;
+  const idx = ctx.tabs.findIndex((t) => t.id === tabId);
+  if (idx === -1) return;
+
+  if (ctx.tabs.length <= 1) {
+    const only = ctx.tabs[0];
+    if (only && isViewAlive(only.webView) && isTaskStartUrl(only.webView.webContents.getURL())) {
+      only.webView.webContents.loadURL(ctx.lastAppenListUrl || TASKS_LIST_URL);
+    }
+    return;
+  }
+
+  const [removed] = ctx.tabs.splice(idx, 1);
+  if (removed && removed.webView) {
+    if (isViewAlive(removed.webView)) {
+      wcToCtx.delete(removed.webView.webContents.id);
+    }
+    try {
+      ctx.mainWindow.contentView.removeChildView(removed.webView);
+    } catch {}
+    try {
+      if (isViewAlive(removed.webView)) removed.webView.webContents.close();
+    } catch {}
+  }
+
+  if (ctx.activeTabId === tabId) {
+    const opener = removed && removed.openerTabId
+      ? ctx.tabs.find((t) => t.id === removed.openerTabId)
+      : null;
+    const nextTab = opener || ctx.tabs[Math.min(idx, ctx.tabs.length - 1)] || ctx.tabs[0];
+    if (nextTab) ctx.activeTabId = nextTab.id;
+  }
+
+  layoutWindow(ctx);
+  syncNavStateForCtx(ctx);
+  broadcastTabs(ctx);
+}
+
+function createTab(ctx, opts = {}) {
+  if (!ctx || !ctx.mainWindow || ctx.mainWindow.isDestroyed()) return null;
+  const wv = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, "../preload/xiaomi.js"),
+      partition: ctx.partition,
+      contextIsolation: true,
+      nodeIntegration: false,
+      nodeIntegrationInSubFrames: true,
+      backgroundThrottling: false
+    }
+  });
+
+  const tab = {
+    id: nextTabId++,
+    title: opts.title || "",
+    url: opts.url || "",
+    loading: false,
+    openerTabId: opts.openerTabId || null,
+    webView: wv
+  };
+
+  ctx.tabs.push(tab);
+  ctx.mainWindow.contentView.addChildView(wv);
+  wcToCtx.set(wv.webContents.id, ctx);
+
+  wv.webContents.on("enter-html-full-screen", () => {
+    ctx.isHtmlFullscreen = true;
+    layoutWindow(ctx);
+  });
+  wv.webContents.on("leave-html-full-screen", () => {
+    ctx.isHtmlFullscreen = false;
+    layoutWindow(ctx);
+  });
+
+  wv.webContents.setWindowOpenHandler(({ url }) => {
+    if (url && /^https?:\/\//i.test(url)) {
+      const cur = wv.webContents.getURL();
+      if (isTasksListUrl(cur)) ctx.lastAppenListUrl = cur;
+      createTab(ctx, { url, openerTabId: tab.id, activate: true });
+    }
+    return { action: "deny" };
+  });
+
+  wv.webContents.on("close", (ev) => {
+    if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+    removeTabFromCtx(ctx, tab.id);
+  });
+
+  wv.webContents.on("did-start-loading", () => {
+    tab.loading = true;
+    tab.url = wv.webContents.getURL() || tab.url;
+    if (tab.id === ctx.activeTabId) syncNavStateForCtx(ctx, { loading: true });
+    broadcastTabs(ctx);
+  });
+  wv.webContents.on("did-stop-loading", () => {
+    tab.loading = false;
+    tab.url = wv.webContents.getURL() || tab.url;
+    if (tab.id === ctx.activeTabId) syncNavStateForCtx(ctx, { loading: false });
+    broadcastTabs(ctx);
+  });
+  wv.webContents.on("page-title-updated", (_ev, title) => {
+    tab.title = title || "";
+    broadcastTabs(ctx);
+  });
+  wv.webContents.on("dom-ready", () => {
+    injectIntoXiaomiWebView(wv.webContents);
+  });
+  wv.webContents.on("did-frame-finish-load", () => {
+    injectIntoXiaomiWebView(wv.webContents);
+  });
+  wv.webContents.on("did-finish-load", () => {
+    tab.loading = false;
+    tab.url = wv.webContents.getURL() || tab.url;
+    tab.title = wv.webContents.getTitle() || tab.title;
+    if (tab.id === ctx.activeTabId) syncNavStateForCtx(ctx, { loading: false });
+    broadcastTabs(ctx);
+    injectIntoXiaomiWebView(wv.webContents).then(() => {
+      if (ctx.cameraWindow && !ctx.cameraWindow.isDestroyed()) {
+        setCameraActiveForView(wv, true);
+      }
+    }).catch(() => {});
+  });
+  wv.webContents.on("did-navigate-in-page", () => {
+    tab.url = wv.webContents.getURL() || tab.url;
+    if (tab.id === ctx.activeTabId) syncNavStateForCtx(ctx);
+    broadcastTabs(ctx);
+  });
+  wv.webContents.on("did-fail-load", (_ev, code, desc, url, isMainFrame) => {
+    tab.loading = false;
+    if (tab.id === ctx.activeTabId) {
+      syncNavStateForCtx(ctx, { loading: false });
+      if (code !== -3 && isViewAlive(ctx.toolbarView)) {
+        ctx.toolbarView.webContents.send(CH.APP_LOAD_ERROR, { code, desc, url, isMainFrame });
+      }
+    }
+    broadcastTabs(ctx);
+  });
+  wv.webContents.on("render-process-gone", (_ev, details) => {
+    console.error("[WebView] render-process-gone:", details && details.reason);
+    if (!isViewAlive(wv)) return;
+    const currentUrl = wv.webContents.getURL();
+    if (/^https?:\/\//i.test(currentUrl)) {
+      setTimeout(() => {
+        if (isViewAlive(wv)) wv.webContents.reload();
+      }, 400);
+    }
+  });
+
+  if (opts.file) {
+    wv.webContents.loadFile(opts.file);
+  } else {
+    wv.webContents.loadURL(opts.url || TASKS_LIST_URL);
+  }
+
+  if (opts.activate !== false) {
+    activateTab(ctx, tab.id);
+  } else {
+    layoutWindow(ctx);
+    broadcastTabs(ctx);
+  }
+  return tab;
 }
 
 function createMainWindow(opts = {}) {
@@ -50,22 +325,6 @@ function createMainWindow(opts = {}) {
     query: incognito ? { incognito: "1" } : {}
   });
 
-  const webView = new WebContentsView({
-    webPreferences: {
-      preload: path.join(__dirname, "../preload/xiaomi.js"),
-      partition,
-      contextIsolation: true,
-      nodeIntegration: false,
-      nodeIntegrationInSubFrames: true,
-      backgroundThrottling: false
-    }
-  });
-  if (incognito) {
-    webView.webContents.loadURL(TARGET_URL);
-  } else {
-    webView.webContents.loadFile(path.join(__dirname, "../renderer/welcome.html"));
-  }
-
   const sidePanelView = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, "../preload/sidepanel.js"),
@@ -76,21 +335,30 @@ function createMainWindow(opts = {}) {
   sidePanelView.webContents.loadFile(path.join(__dirname, "../extension/sidepanel.html"));
 
   mainWindow.contentView.addChildView(toolbarView);
-  mainWindow.contentView.addChildView(webView);
   mainWindow.contentView.addChildView(sidePanelView);
+
+  const storedLicense = store.get("frameCounterLicenseState") || {};
+  const licenseSt = storedLicense.frameCounterLicenseState;
+  const hasValidLicense = Boolean(licenseSt && licenseSt.valid === true);
 
   const ctx = {
     incognito,
     partition,
     mainWindow,
     toolbarView,
-    webView,
+    tabs: [],
+    activeTabId: null,
+    get webView() {
+      const active = getActiveTab(this);
+      return active ? active.webView : null;
+    },
     sidePanelView,
     cameraWindow: null,
     cameraState: null,
     cameraCalibs: null,
     cameraFramesImages: null,
-    sidePanelOpen: true,
+    sidePanelOpen: !hasValidLicense,
+    lastAppenListUrl: TASKS_LIST_URL,
     isHtmlFullscreen: false,
     isWinFullscreen: false,
     unsubscribeStore: null
@@ -98,7 +366,6 @@ function createMainWindow(opts = {}) {
 
   windows.add(ctx);
   wcToCtx.set(toolbarView.webContents.id, ctx);
-  wcToCtx.set(webView.webContents.id, ctx);
   wcToCtx.set(sidePanelView.webContents.id, ctx);
 
   mainWindow.on("resize", () => layoutWindow(ctx));
@@ -110,67 +377,26 @@ function createMainWindow(opts = {}) {
     ctx.isWinFullscreen = false;
     layoutWindow(ctx);
   });
-  webView.webContents.on("enter-html-full-screen", () => {
-    ctx.isHtmlFullscreen = true;
-    layoutWindow(ctx);
-  });
-  webView.webContents.on("leave-html-full-screen", () => {
-    ctx.isHtmlFullscreen = false;
-    layoutWindow(ctx);
-  });
-  layoutWindow(ctx);
-
-  webView.webContents.setWindowOpenHandler(({ url }) => {
-    if (url) webView.webContents.loadURL(url);
-    return { action: "deny" };
-  });
-
-  const syncNavState = (extra) => {
-    if (!isViewAlive(webView) || !isViewAlive(toolbarView)) return;
-    const wc = webView.webContents;
-    toolbarView.webContents.send(CH.APP_NAV_STATE, Object.assign({
-      url: wc.getURL(),
-      canGoBack: wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack(),
-      canGoForward: wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward(),
-      loading: wc.isLoading()
-    }, extra || {}));
-  };
 
   toolbarView.webContents.on("did-finish-load", () => {
     if (lastUpdaterStatus && isViewAlive(toolbarView)) {
       toolbarView.webContents.send(CH.UPDATER_STATUS, lastUpdaterStatus);
     }
+    broadcastTabs(ctx);
+    syncNavStateForCtx(ctx);
   });
 
-  webView.webContents.on("did-start-loading", () => {
-    syncNavState({ loading: true });
-  });
-  webView.webContents.on("did-stop-loading", () => {
-    syncNavState({ loading: false });
-  });
-  webView.webContents.on("dom-ready", () => {
-    injectIntoXiaomiWebView(webView.webContents);
-  });
-  webView.webContents.on("did-frame-finish-load", () => {
-    injectIntoXiaomiWebView(webView.webContents);
-  });
-  webView.webContents.on("did-finish-load", () => {
-    syncNavState({ loading: false });
-    injectIntoXiaomiWebView(webView.webContents);
-  });
-  webView.webContents.on("did-navigate-in-page", () => syncNavState());
-  webView.webContents.on("did-fail-load", (_ev, code, desc, url) => {
-    syncNavState({ loading: false });
-    if (code === -3) return;
-    if (isViewAlive(toolbarView)) {
-      toolbarView.webContents.send(CH.APP_LOAD_ERROR, { code, desc, url });
-    }
-  });
+  if (incognito) {
+    createTab(ctx, { url: TARGET_URL, activate: true });
+  } else {
+    createTab(ctx, { file: path.join(__dirname, "../renderer/welcome.html"), title: "Trang chủ", activate: true });
+  }
 
   ctx.unsubscribeStore = store.onStoreChanged((changes) => {
-    if (!webView.webContents.isDestroyed()) {
-      const js = "window.__LH_APPLY_STORE_CHANGES__&&window.__LH_APPLY_STORE_CHANGES__(" + JSON.stringify(changes) + ")";
-      for (const frame of webView.webContents.mainFrame.framesInSubtree) {
+    const js = "window.__LH_APPLY_STORE_CHANGES__&&window.__LH_APPLY_STORE_CHANGES__(" + JSON.stringify(changes) + ")";
+    for (const tab of ctx.tabs) {
+      if (!isViewAlive(tab.webView)) continue;
+      for (const frame of tab.webView.webContents.mainFrame.framesInSubtree) {
         try {
           if (/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(frame.url || "")) {
             frame.executeJavaScript(js, true).catch(() => {});
@@ -189,7 +415,12 @@ function createMainWindow(opts = {}) {
       ctx.cameraWindow.close();
     }
     wcToCtx.delete(toolbarView.webContents.id);
-    wcToCtx.delete(webView.webContents.id);
+    for (const tab of ctx.tabs) {
+      if (tab.webView && isViewAlive(tab.webView)) {
+        wcToCtx.delete(tab.webView.webContents.id);
+        try { tab.webView.webContents.close(); } catch {}
+      }
+    }
     wcToCtx.delete(sidePanelView.webContents.id);
     windows.delete(ctx);
   });
@@ -233,6 +464,8 @@ function goBack(wc) {
   const w = ctx.webView.webContents;
   if (w.navigationHistory ? w.navigationHistory.canGoBack() : w.canGoBack()) {
     w.navigationHistory ? w.navigationHistory.goBack() : w.goBack();
+  } else if (isTaskStartUrl(w.getURL())) {
+    w.loadURL(ctx.lastAppenListUrl || TASKS_LIST_URL);
   }
 }
 
@@ -257,6 +490,35 @@ function toggleSidePanel(wc) {
   if (!ctx) return;
   ctx.sidePanelOpen = !ctx.sidePanelOpen;
   layoutWindow(ctx);
+}
+
+function newTab(wc) {
+  const ctx = getWindowByWebContents(wc);
+  if (!ctx) return;
+  const active = getActiveTab(ctx);
+  const curUrl = active && isViewAlive(active.webView) ? active.webView.webContents.getURL() : "";
+  const isLoggedInPage = isTasksListUrl(curUrl) || isTaskStartUrl(curUrl);
+  const nextUrl = isLoggedInPage ? (ctx.lastAppenListUrl || TASKS_LIST_URL) : TARGET_URL;
+  createTab(ctx, { url: nextUrl, activate: true });
+}
+
+function switchTab(wc, tabId) {
+  const ctx = getWindowByWebContents(wc);
+  if (!ctx) return;
+  activateTab(ctx, Number(tabId));
+}
+
+function closeTab(wc, tabId) {
+  const ctx = getWindowByWebContents(wc);
+  if (!ctx) return;
+  removeTabFromCtx(ctx, Number(tabId));
+}
+
+function closeSelfTab(wc) {
+  const ctx = getWindowByWebContents(wc);
+  if (!ctx || !wc) return;
+  const senderTab = ctx.tabs.find((t) => t.webView && isViewAlive(t.webView) && t.webView.webContents.id === wc.id);
+  if (senderTab) removeTabFromCtx(ctx, senderTab.id);
 }
 
 function openCameraViewer(wc) {
@@ -310,22 +572,19 @@ function openCameraViewer(wc) {
   camWin.on("closed", () => {
     if (saveBoundsTimer) clearTimeout(saveBoundsTimer);
     wcToCtx.delete(camWcId);
-    if (ctx.cameraWindow === camWin) ctx.cameraWindow = null;
+    if (ctx.cameraWindow === camWin) {
+      ctx.cameraWindow = null;
+      broadcastCameraActive(ctx, false);
+    }
   });
 
   camWin.loadFile(path.join(__dirname, "../renderer/camera-viewer.html"));
+  broadcastCameraActive(ctx, true);
 
   if (ctx.webView && isViewAlive(ctx.webView)) {
     injectIntoXiaomiWebView(ctx.webView.webContents).then(() => {
-      if (!isViewAlive(ctx.webView)) return;
-      const frames = ctx.webView.webContents.mainFrame ? ctx.webView.webContents.mainFrame.framesInSubtree : [];
-      for (const f of frames) {
-        try {
-          if (/^https?:\/\/([a-z0-9-]+\.)*xiaomi\.srv\//i.test(f.url || "")) {
-            f.executeJavaScript("window.__LH_CAMERA_FORCE_EMIT__&&window.__LH_CAMERA_FORCE_EMIT__()", true).catch(() => {});
-          }
-        } catch {}
-      }
+      setCameraActiveForView(ctx.webView, true);
+      forceEmitCameraForView(ctx.webView);
     }).catch(() => {});
   }
 }
@@ -333,6 +592,10 @@ function openCameraViewer(wc) {
 function pushCameraState(wc, payload) {
   const ctx = getWindowByWebContents(wc);
   if (!ctx || !payload || typeof payload !== "object") return;
+  const active = getActiveTab(ctx);
+  if (active && isViewAlive(active.webView) && wc && active.webView.webContents.id !== wc.id) {
+    return;
+  }
 
   if (Array.isArray(payload.calibs) && payload.calibs.length) {
     ctx.cameraCalibs = payload.calibs;
@@ -392,6 +655,10 @@ module.exports = {
   reloadWeb,
   toggleSidePanel,
   openCameraViewer,
+  newTab,
+  switchTab,
+  closeTab,
+  closeSelfTab,
   pushCameraState,
   getCameraSnapshot
 };

@@ -89,10 +89,22 @@
       });
     }
 
-    var observer = new MutationObserver(function () {
-      if (C.autoValidEnabled && C.scheduleAutoValidCheck) {
-        C.scheduleAutoValidCheck(240);
+    var observer = new MutationObserver(function (mutations) {
+      if (!C.autoValidEnabled || !C.scheduleAutoValidCheck) return;
+      var relevant = false;
+      for (var i = 0; i < mutations.length; i++) {
+        var m = mutations[i];
+        if (m.addedNodes && m.addedNodes.length > 0) {
+          relevant = true;
+          break;
+        }
+        var t = m.target;
+        if (t && t.classList && (t.classList.contains("easyform-modal") || t.classList.contains("ant-modal") || t.classList.contains("easyform-form"))) {
+          relevant = true;
+          break;
+        }
       }
+      if (relevant) C.scheduleAutoValidCheck(240);
     });
 
     observer.observe(root, {

@@ -17,6 +17,10 @@ function registerIpc({
   toggleSidePanel,
   openChangelogModal,
   openCameraViewer,
+  newTab,
+  switchTab,
+  closeTab,
+  closeSelfTab,
   pushCameraState,
   getCameraSnapshot
 }) {
@@ -27,6 +31,10 @@ function registerIpc({
   ipcMain.on(CH.APP_TOGGLE_SIDEPANEL, (e) => toggleSidePanel(e.sender));
   ipcMain.on(CH.APP_OPEN_INCOGNITO, () => createMainWindow({ incognito: true }));
   ipcMain.on(CH.APP_OPEN_CAMERA_VIEWER, (e) => openCameraViewer(e.sender));
+  ipcMain.on(CH.APP_TAB_NEW, (e) => newTab(e.sender));
+  ipcMain.on(CH.APP_TAB_SWITCH, (e, tabId) => switchTab(e.sender, tabId));
+  ipcMain.on(CH.APP_TAB_CLOSE, (e, tabId) => closeTab(e.sender, tabId));
+  ipcMain.on(CH.APP_TAB_CLOSE_SELF, (e) => closeSelfTab(e.sender));
   ipcMain.on(CH.CAMERA_STATE_PUSH, (e, payload) => pushCameraState(e.sender, payload));
   ipcMain.handle(CH.CAMERA_GET_SNAPSHOT, (e) => getCameraSnapshot(e.sender));
 

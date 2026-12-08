@@ -3,6 +3,8 @@
   if (window.__LH_CAMERA_BRIDGE__) return;
   window.__LH_CAMERA_BRIDGE__ = true;
 
+  var cameraActive = Boolean(window.__LH_CAMERA_ACTIVE__);
+
   function getBridge() {
     if (window.electronBridge && typeof window.electronBridge.sendCameraState === "function") {
       return window.electronBridge;
@@ -16,6 +18,19 @@
   }
 
   if (!getBridge()) return;
+
+  window.addEventListener("message", function (ev) {
+    if (!ev || !ev.data) return;
+    if (typeof ev.data.__lhCameraActive === "boolean") {
+      cameraActive = ev.data.__lhCameraActive;
+      if (cameraActive) scheduleEmit(true);
+      return;
+    }
+    if (ev.data.__lhCameraForceEmit === 1) {
+      cameraActive = true;
+      scheduleEmit(true);
+    }
+  });
 
   var meta = {
     version: 0,
@@ -208,7 +223,14 @@
     };
   }
 
+  var lastLabelsRef = null;
+  var lastLabelsKey = "";
+  var lastLabelsCopy = null;
+  var lastObjListKey = "";
+  var lastObjList = [];
+
   function collectSnapshot(forceMeta) {
+    if (!forceMeta && !cameraActive) return;
     try {
       ensureSubscriptions();
       recoverFromPerformance();
@@ -246,16 +268,30 @@
       || (liveCube && (liveCube.category || liveCube.type || liveCube.label))
       || "";
     var rawLabels = (liveCube && liveCube.labels) || (entry && entry.labels) || null;
+    var labelsKey = String(selectedId || "") + "|" + String(curFrame);
     var labels = null;
     if (rawLabels != null) {
-      try { labels = JSON.parse(JSON.stringify(rawLabels)); } catch (e) { labels = null; }
+      if (rawLabels === lastLabelsRef && labelsKey === lastLabelsKey) {
+        labels = lastLabelsCopy;
+      } else {
+        try { labels = JSON.parse(JSON.stringify(rawLabels)); } catch (e) { labels = null; }
+        lastLabelsRef = rawLabels;
+        lastLabelsKey = labelsKey;
+        lastLabelsCopy = labels;
+      }
+    } else {
+      lastLabelsRef = null;
+      lastLabelsKey = labelsKey;
+      lastLabelsCopy = null;
     }
 
-    var objectList = [];
-    if (li && li.instancesTree) {
-      var ids = Object.keys(li.instancesTree);
-      for (var i = 0; i < ids.length; i++) {
-        var oid = ids[i];
+    var treeIds = (li && li.instancesTree) ? Object.keys(li.instancesTree) : null;
+    var objListKey = String(curFrame) + "|" + (treeIds ? treeIds.length : 0);
+    var objectList = lastObjList;
+    if (treeIds && objListKey !== lastObjListKey) {
+      objectList = [];
+      for (var i = 0; i < treeIds.length; i++) {
+        var oid = treeIds[i];
         var ent = li.instancesTree[oid];
         if (ent && ent.cubes && ent.cubes[curFrame]) {
           objectList.push({
@@ -265,6 +301,12 @@
           });
         }
       }
+      lastObjListKey = objListKey;
+      lastObjList = objectList;
+    } else if (!treeIds) {
+      objectList = [];
+      lastObjListKey = "";
+      lastObjList = [];
     }
 
     var frameEntry = (meta.framesImages && meta.framesImages[curFrame]) || null;
@@ -331,28 +373,31 @@
   }
 
   window.__LH_CAMERA_FORCE_EMIT__ = function () {
+    cameraActive = true;
     scheduleEmit(true);
   };
 
   function scheduleEmit(forceMeta) {
     if (forceMeta) {
+      cameraActive = true;
       collectSnapshot(true);
       return;
     }
+    if (!cameraActive) return;
     if (rafPending) return;
     rafPending = true;
     setTimeout(function () {
       rafPending = false;
-      collectSnapshot(false);
-    }, 16);
+      if (cameraActive) collectSnapshot(false);
+    }, 100);
   }
 
   // Also listen to pointerup/keyup on document for immediate 3D drag/key-move sync
-  document.addEventListener("pointerup", function () { scheduleEmit(false); }, true);
-  document.addEventListener("keyup", function () { scheduleEmit(false); }, true);
+  document.addEventListener("pointerup", function () { if (cameraActive) scheduleEmit(false); }, true);
+  document.addEventListener("keyup", function () { if (cameraActive) scheduleEmit(false); }, true);
 
   setInterval(function () {
-    if (document.visibilityState !== "hidden") {
+    if (cameraActive && document.visibilityState !== "hidden") {
       scheduleEmit(false);
     }
   }, 600);
