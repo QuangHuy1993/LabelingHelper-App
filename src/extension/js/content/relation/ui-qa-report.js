@@ -109,9 +109,10 @@
           objFrames = (framesMap[obj.id] || []).slice().sort(function(a,b) { return a - b; });
         }
 
-        // Kiểm tra Rơ-moóc mồ côi (chưa có quan hệ)
+        // Kiểm tra Rơ-moóc mồ côi (chưa có quan hệ); miễn trừ Rơ-moóc đặc biệt vì có thể đứng im 1 chỗ không cần liên kết
         var isTrailerCat = logic.isRelationTrailer(cName);
-        if (isTrailerCat && !linkedObjIds[String(obj.id)]) {
+        var isSpecialTrailerCat = (typeof logic.isRelationSpecialTrailer === "function") && logic.isRelationSpecialTrailer(cName);
+        if (isTrailerCat && !isSpecialTrailerCat && !linkedObjIds[String(obj.id)]) {
           orphanTrailers.push({
             id: obj.id,
             category: cName,

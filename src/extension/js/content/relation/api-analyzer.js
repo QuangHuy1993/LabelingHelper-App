@@ -500,7 +500,8 @@
         var isTrailer = logic.isRelationTrailer(veh.categoryName);
         var isCandidate = (typeof logic.isRelationCandidate === "function") ? logic.isRelationCandidate(veh.categoryName) : (isHead || isTrailer);
 
-        if (isCandidate) {
+        var isSpecialTrailer = (typeof logic.isRelationSpecialTrailer === "function") && logic.isRelationSpecialTrailer(veh.categoryName);
+        if (isCandidate && !isSpecialTrailer) {
           unlinked.push({
             id: veh.id,
             categoryName: veh.categoryName || "Chưa rõ loại xe",

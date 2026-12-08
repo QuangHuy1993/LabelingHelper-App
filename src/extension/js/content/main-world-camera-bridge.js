@@ -3,8 +3,6 @@
   if (window.__LH_CAMERA_BRIDGE__) return;
   window.__LH_CAMERA_BRIDGE__ = true;
 
-  var cameraActive = Boolean(window.__LH_CAMERA_ACTIVE__);
-
   function getBridge() {
     if (window.electronBridge && typeof window.electronBridge.sendCameraState === "function") {
       return window.electronBridge;
@@ -18,19 +16,6 @@
   }
 
   if (!getBridge()) return;
-
-  window.addEventListener("message", function (ev) {
-    if (!ev || !ev.data) return;
-    if (typeof ev.data.__lhCameraActive === "boolean") {
-      cameraActive = ev.data.__lhCameraActive;
-      if (cameraActive) scheduleEmit(true);
-      return;
-    }
-    if (ev.data.__lhCameraForceEmit === 1) {
-      cameraActive = true;
-      scheduleEmit(true);
-    }
-  });
 
   var meta = {
     version: 0,
@@ -223,14 +208,7 @@
     };
   }
 
-  var lastLabelsRef = null;
-  var lastLabelsKey = "";
-  var lastLabelsCopy = null;
-  var lastObjListKey = "";
-  var lastObjList = [];
-
   function collectSnapshot(forceMeta) {
-    if (!forceMeta && !cameraActive) return;
     try {
       ensureSubscriptions();
       recoverFromPerformance();
@@ -373,31 +351,28 @@
   }
 
   window.__LH_CAMERA_FORCE_EMIT__ = function () {
-    cameraActive = true;
     scheduleEmit(true);
   };
 
   function scheduleEmit(forceMeta) {
     if (forceMeta) {
-      cameraActive = true;
       collectSnapshot(true);
       return;
     }
-    if (!cameraActive) return;
     if (rafPending) return;
     rafPending = true;
     setTimeout(function () {
       rafPending = false;
-      if (cameraActive) collectSnapshot(false);
-    }, 100);
+      collectSnapshot(false);
+    }, 16);
   }
 
   // Also listen to pointerup/keyup on document for immediate 3D drag/key-move sync
-  document.addEventListener("pointerup", function () { if (cameraActive) scheduleEmit(false); }, true);
-  document.addEventListener("keyup", function () { if (cameraActive) scheduleEmit(false); }, true);
+  document.addEventListener("pointerup", function () { scheduleEmit(false); }, true);
+  document.addEventListener("keyup", function () { scheduleEmit(false); }, true);
 
   setInterval(function () {
-    if (cameraActive && document.visibilityState !== "hidden") {
+    if (document.visibilityState !== "hidden") {
       scheduleEmit(false);
     }
   }, 600);

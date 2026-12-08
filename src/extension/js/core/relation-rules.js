@@ -37,6 +37,16 @@
            c.indexOf("摩托车拖挂") !== -1 || c.indexOf("自行车拖挂") !== -1;
   }
 
+  function isRelationSpecialTrailer(category) {
+    if (!category) return false;
+    var c = String(category).toLowerCase();
+    return c.indexOf("异型拖挂车") !== -1 || c.indexOf("特种拖挂车") !== -1 ||
+           c.indexOf("rơ móoc kết cấu đặc biệt") !== -1 || c.indexOf("rơ moóc kết cấu đặc biệt") !== -1 ||
+           c.indexOf("rơ-moóc đặc biệt") !== -1 || c.indexOf("rơ móc đặc biệt") !== -1 ||
+           c.indexOf("rơ moóc đặc biệt") !== -1 || c.indexOf("ro mooc dac biet") !== -1 ||
+           c.indexOf("special trailer") !== -1;
+  }
+
   function isLargeTractorHead(category) {
     return isRelationHead(category);
   }
@@ -413,6 +423,7 @@
     parseRelationObject: parseRelationObject,
     isRelationHead: isRelationHead,
     isRelationTrailer: isRelationTrailer,
+    isRelationSpecialTrailer: isRelationSpecialTrailer,
     isLargeTractorHead: isLargeTractorHead,
     isOtherVehicle: isOtherVehicle,
     isRelationCandidate: isRelationCandidate,
