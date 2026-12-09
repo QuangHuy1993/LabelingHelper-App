@@ -260,9 +260,10 @@
    * @param {object} cube - { position, dimension, rotation }
    * @param {Float32Array|Array<number>} pointsArray - Flat [x0,y0,z0, ...] point cloud array
    * @param {"fit-both"|"slide-front"} [mode="fit-both"]
+   * @param {{ widthStrategy?: "smart"|"raw" }} [options]
    * @returns {{ position: object, dimension: object, pointCount: number } | null}
    */
-  function computeFitLengthTransform(cube, pointsArray, mode) {
+  function computeFitLengthTransform(cube, pointsArray, mode, options) {
     if (!cube || !cube.position || !cube.dimension || !pointsArray || pointsArray.length < 3) {
       return null;
     }
@@ -299,6 +300,7 @@
     var fzz = cxr * cyr;
 
     var isWidthMode = (mode === "slide-left" || mode === "slide-right");
+    var isRawWidthMode = isWidthMode && Boolean(options && options.widthStrategy === "raw");
     var isTopMode = (mode === "slide-top");
     var isBottomMode = (mode === "slide-bottom");
     var isVerticalMode = (isTopMode || isBottomMode);
@@ -306,8 +308,8 @@
     var expandX = isWidthMode ? 0.55 : 0;
     var minLocalY = isBottomMode ? (-(dy / 2) - 0.55) : (-(dy / 2) + 0.12);
     var maxLocalY = isTopMode ? ((dy / 2) + 0.55) : ((dy / 2) * (isBottomMode ? 0.85 : 0.98));
-    var halfW = (dx / 2) * ((isWidthMode || isVerticalMode) ? 0.94 : 0.96) + expandX;
-    var maxLocalZ = (dz / 2) * ((isWidthMode || isVerticalMode) ? 0.95 : 1) + expandZ;
+    var halfW = (dx / 2) * (isRawWidthMode ? 1 : ((isWidthMode || isVerticalMode) ? 0.94 : 0.96)) + expandX;
+    var maxLocalZ = (dz / 2) * (isRawWidthMode ? 0.96 : ((isWidthMode || isVerticalMode) ? 0.95 : 1)) + expandZ;
     var maxRadius = Math.hypot(halfW, Math.max(dy / 2, Math.abs(minLocalY), maxLocalY), maxLocalZ) + 0.1;
 
     var axisList = [];
@@ -329,12 +331,12 @@
       var lz = px * fzx + py * fzy + pz * fzz;
       if (lz > maxLocalZ || lz < -maxLocalZ) continue;
 
-      if (isWidthMode) {
+      if (isWidthMode && !isRawWidthMode) {
         widthPoints.push({ x: lx, yNorm: (ly + dy / 2) / dy, z: lz });
       } else if (isVerticalMode) {
         verticalYs.push(ly);
       } else {
-        axisList.push(lz);
+        axisList.push(isRawWidthMode ? lx : lz);
       }
     }
 
@@ -450,12 +452,12 @@
     }
 
     var isSlideMode = (mode === "slide-front" || mode === "slide-back" || isWidthMode || isVerticalMode);
-    var n = isWidthMode ? widthPoints.length : (isVerticalMode ? verticalYs.length : axisList.length);
+    var n = (isWidthMode && !isRawWidthMode) ? widthPoints.length : (isVerticalMode ? verticalYs.length : axisList.length);
     if (n < (isSlideMode ? 1 : 5)) return null;
 
     var minVal;
     var maxVal;
-    if (isWidthMode) {
+    if (isWidthMode && !isRawWidthMode) {
       var lowerPts = [];
       var midPts = [];
       for (var wi = 0; wi < widthPoints.length; wi++) {

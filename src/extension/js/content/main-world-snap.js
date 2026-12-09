@@ -315,7 +315,7 @@
     }
   }
 
-  function computeFitLengthLocal(cube, pointsArray, mode) {
+  function computeFitLengthLocal(cube, pointsArray, mode, options) {
     if (!cube || !cube.position || !cube.dimension || !pointsArray || pointsArray.length < 3) {
       return null;
     }
@@ -348,6 +348,7 @@
     var fzz = cxr * cyr;
 
     var isWidthMode = (mode === "slide-left" || mode === "slide-right");
+    var isRawWidthMode = isWidthMode && Boolean(options && options.widthStrategy === "raw");
     var isTopMode = (mode === "slide-top");
     var isBottomMode = (mode === "slide-bottom");
     var isVerticalMode = (isTopMode || isBottomMode);
@@ -355,8 +356,8 @@
     var expandX = isWidthMode ? 0.55 : 0;
     var minLocalY = isBottomMode ? (-(dy / 2) - 0.55) : (-(dy / 2) + 0.12);
     var maxLocalY = isTopMode ? ((dy / 2) + 0.55) : ((dy / 2) * (isBottomMode ? 0.85 : 0.98));
-    var halfW = (dx / 2) * ((isWidthMode || isVerticalMode) ? 0.94 : 0.96) + expandX;
-    var maxLocalZ = (dz / 2) * ((isWidthMode || isVerticalMode) ? 0.95 : 1) + expandZ;
+    var halfW = (dx / 2) * (isRawWidthMode ? 1 : ((isWidthMode || isVerticalMode) ? 0.94 : 0.96)) + expandX;
+    var maxLocalZ = (dz / 2) * (isRawWidthMode ? 0.96 : ((isWidthMode || isVerticalMode) ? 0.95 : 1)) + expandZ;
     var maxRadius = Math.hypot(halfW, Math.max(dy / 2, Math.abs(minLocalY), maxLocalY), maxLocalZ) + 0.1;
 
     var axisList = [];
@@ -377,12 +378,12 @@
       if (ly < minLocalY || ly > maxLocalY) continue;
       var lz = px * fzx + py * fzy + pz * fzz;
       if (lz > maxLocalZ || lz < -maxLocalZ) continue;
-      if (isWidthMode) {
+      if (isWidthMode && !isRawWidthMode) {
         widthPoints.push({ x: lx, yNorm: (ly + dy / 2) / dy, z: lz });
       } else if (isVerticalMode) {
         verticalYs.push(ly);
       } else {
-        axisList.push(lz);
+        axisList.push(isRawWidthMode ? lx : lz);
       }
     }
 
@@ -498,12 +499,12 @@
     }
 
     var isSlideMode = (mode === "slide-front" || mode === "slide-back" || isWidthMode || isVerticalMode);
-    var n = isWidthMode ? widthPoints.length : (isVerticalMode ? verticalYs.length : axisList.length);
+    var n = (isWidthMode && !isRawWidthMode) ? widthPoints.length : (isVerticalMode ? verticalYs.length : axisList.length);
     if (n < (isSlideMode ? 1 : 5)) return null;
 
     var minVal;
     var maxVal;
-    if (isWidthMode) {
+    if (isWidthMode && !isRawWidthMode) {
       var lowerPts = [];
       var midPts = [];
       for (var wi = 0; wi < widthPoints.length; wi++) {
@@ -668,7 +669,11 @@
       toastLabel = isFrontOrLeft ? "[SIDE] Đã kéo sát Đầu xe #" : "[SIDE] Đã kéo sát Đuôi xe #";
     }
 
-    var res = computeFitLengthLocal(cube, pcPos.array, mode);
+    var nbMode = getNbSnapMode();
+    var modeTag = (viewGroup === "FRONT" && direction !== "vertical")
+      ? (nbMode === "raw" ? "[Đời đầu] " : "[Lọc nhiễu] ")
+      : "";
+    var res = computeFitLengthLocal(cube, pcPos.array, mode, { widthStrategy: nbMode });
     if (!res) {
       showToast("Không đủ điểm ảnh trong vùng xe để kéo sát!", true);
       return;
@@ -678,7 +683,192 @@
       position: res.position
     });
     li.updateCube(nextCube);
-    showToast(toastLabel + (cube.number != null ? cube.number : selId) + " (" + res.pointCount + " điểm)");
+    showToast(modeTag + toastLabel + (cube.number != null ? cube.number : selId) + " (" + res.pointCount + " điểm)");
+  }
+
+  var NB_MODE_STORAGE_KEY = "fc_nb_snap_mode";
+  var nbPopupHideTimer = null;
+  var nbPopupRemoveTimer = null;
+
+  function getNbSnapMode() {
+    try {
+      return window.localStorage && window.localStorage.getItem(NB_MODE_STORAGE_KEY) === "raw" ? "raw" : "smart";
+    } catch {
+      return "smart";
+    }
+  }
+
+  function applyNbPopupVisualState(popup, mode) {
+    var slider = popup.querySelector("#__fc_nb_mode_slider__");
+    var smartBtn = popup.querySelector('[data-mode="smart"]');
+    var rawBtn = popup.querySelector('[data-mode="raw"]');
+    var isRaw = mode === "raw";
+
+    if (slider) {
+      slider.style.transform = isRaw ? "translateX(calc(100% + 4px))" : "translateX(0)";
+      slider.style.background = isRaw
+        ? "linear-gradient(135deg, rgba(251,191,36,0.24), rgba(245,158,11,0.16))"
+        : "linear-gradient(135deg, rgba(56,189,248,0.24), rgba(54,243,173,0.16))";
+      slider.style.border = isRaw
+        ? "1px solid rgba(251,191,36,0.62)"
+        : "1px solid rgba(56,189,248,0.58)";
+      slider.style.boxShadow = isRaw
+        ? "0 4px 16px rgba(245,158,11,0.18)"
+        : "0 4px 16px rgba(56,189,248,0.18)";
+    }
+
+    if (smartBtn) {
+      smartBtn.style.color = !isRaw ? "#f8fafc" : "#94a3b8";
+      smartBtn.style.opacity = !isRaw ? "1" : "0.72";
+    }
+    if (rawBtn) {
+      rawBtn.style.color = isRaw ? "#fef3c7" : "#94a3b8";
+      rawBtn.style.opacity = isRaw ? "1" : "0.72";
+    }
+  }
+
+  function showNbModePopup(nextMode, prevMode) {
+    try {
+      if (nbPopupHideTimer) { clearTimeout(nbPopupHideTimer); nbPopupHideTimer = null; }
+      if (nbPopupRemoveTimer) { clearTimeout(nbPopupRemoveTimer); nbPopupRemoveTimer = null; }
+
+      var popup = document.getElementById("__fc_nb_mode_popup__");
+      var isNew = !popup;
+
+      if (isNew) {
+        popup = document.createElement("div");
+        popup.id = "__fc_nb_mode_popup__";
+        popup.style.cssText = [
+          "position:fixed",
+          "bottom:24px",
+          "left:50%",
+          "transform:translate(-50%, 14px)",
+          "opacity:0",
+          "z-index:2147483647",
+          "width:388px",
+          "max-width:calc(100vw - 32px)",
+          "padding:7px",
+          "border-radius:14px",
+          "background:rgba(15,23,42,0.92)",
+          "backdrop-filter:blur(12px)",
+          "-webkit-backdrop-filter:blur(12px)",
+          "border:1px solid rgba(148,163,184,0.24)",
+          "box-shadow:0 14px 34px rgba(0,0,0,0.48)",
+          "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif",
+          "pointer-events:none",
+          "transition:opacity 220ms ease, transform 250ms cubic-bezier(0.22, 1, 0.36, 1)"
+        ].join(";");
+
+        var track = document.createElement("div");
+        track.style.cssText = [
+          "position:relative",
+          "display:grid",
+          "grid-template-columns:1fr 1fr",
+          "gap:4px",
+          "padding:3px",
+          "border-radius:11px",
+          "background:rgba(2,6,23,0.55)"
+        ].join(";");
+
+        var slider = document.createElement("div");
+        slider.id = "__fc_nb_mode_slider__";
+        slider.style.cssText = [
+          "position:absolute",
+          "top:3px",
+          "bottom:3px",
+          "left:3px",
+          "width:calc(50% - 5px)",
+          "border-radius:9px",
+          "box-sizing:border-box",
+          "transition:transform 260ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease, border-color 240ms ease, box-shadow 240ms ease"
+        ].join(";");
+        track.appendChild(slider);
+
+        var items = [
+          { mode: "smart", title: "Ô tô · Lọc nhiễu", sub: "Bỏ qua gương & điểm lẻ" },
+          { mode: "raw", title: "Xe đạp · Đời đầu", sub: "Sát điểm ngoài cùng" }
+        ];
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          var cell = document.createElement("div");
+          cell.setAttribute("data-mode", item.mode);
+          cell.style.cssText = [
+            "position:relative",
+            "z-index:1",
+            "display:flex",
+            "flex-direction:column",
+            "align-items:center",
+            "justify-content:center",
+            "text-align:center",
+            "padding:8px 10px",
+            "border-radius:9px",
+            "transition:color 220ms ease, opacity 220ms ease"
+          ].join(";");
+
+          var titleEl = document.createElement("div");
+          titleEl.textContent = item.title;
+          titleEl.style.cssText = "font-size:12.5px;font-weight:700;line-height:1.25;letter-spacing:0.1px;";
+
+          var subEl = document.createElement("div");
+          subEl.textContent = item.sub;
+          subEl.style.cssText = "font-size:10.5px;font-weight:500;opacity:0.78;margin-top:2px;line-height:1.2;";
+
+          cell.appendChild(titleEl);
+          cell.appendChild(subEl);
+          track.appendChild(cell);
+        }
+
+        var footer = document.createElement("div");
+        footer.style.cssText = [
+          "display:flex",
+          "align-items:center",
+          "justify-content:center",
+          "gap:6px",
+          "padding:6px 6px 2px",
+          "font-size:11px",
+          "color:#94a3b8"
+        ].join(";");
+
+        var kbdStyle = "display:inline-block;padding:1px 6px;border-radius:5px;background:rgba(148,163,184,0.16);border:1px solid rgba(148,163,184,0.28);color:#e2e8f0;font-size:10px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;";
+        footer.innerHTML = '<span>Chế độ N / B</span><span>·</span><span style="' + kbdStyle + '">Shift</span><span>+</span><span style="' + kbdStyle + '">`</span><span>để chuyển</span>';
+
+        popup.appendChild(track);
+        popup.appendChild(footer);
+        document.body.appendChild(popup);
+
+        // Start slider at previous mode so user sees a smooth slide animation to nextMode
+        applyNbPopupVisualState(popup, prevMode || nextMode);
+        void popup.offsetWidth;
+        requestAnimationFrame(function () {
+          popup.style.opacity = "1";
+          popup.style.transform = "translate(-50%, 0)";
+          applyNbPopupVisualState(popup, nextMode);
+        });
+      } else {
+        popup.style.opacity = "1";
+        popup.style.transform = "translate(-50%, 0)";
+        applyNbPopupVisualState(popup, nextMode);
+      }
+
+      nbPopupHideTimer = setTimeout(function () {
+        if (!popup || !popup.parentNode) return;
+        popup.style.opacity = "0";
+        popup.style.transform = "translate(-50%, 10px)";
+        nbPopupRemoveTimer = setTimeout(function () {
+          if (popup && popup.parentNode) popup.parentNode.removeChild(popup);
+        }, 250);
+      }, 1900);
+    } catch (e) {}
+  }
+
+  function toggleNbSnapMode() {
+    var prev = getNbSnapMode();
+    var next = prev === "raw" ? "smart" : "raw";
+    try {
+      if (window.localStorage) window.localStorage.setItem(NB_MODE_STORAGE_KEY, next);
+    } catch {}
+    showNbModePopup(next, prev);
+    return next;
   }
 
   window.addEventListener("keydown", function (ev) {
@@ -686,13 +876,14 @@
     if (isEditableTarget(ev.target)) return;
 
     var ds = document.documentElement ? document.documentElement.dataset : null;
+    var isToggleNbMode = Boolean(ev.shiftKey) && (ev.code === "Backquote" || ev.key === "~" || ev.key === "`");
     var snapFrontKey = normalizeHotkey(ds && ds.fcSnapFrontKey, "b");
     var snapBackKey = normalizeHotkey(ds && ds.fcSnapBackKey, "n");
     var isG = ev.code === "KeyG";
     var isM = ev.code === "KeyM" || String(ev.key || "").toLowerCase() === "m";
-    var isSnapFront = !isG && !isM && matchesHotkey(ev, snapFrontKey);
-    var isSnapBack = !isG && !isM && !isSnapFront && matchesHotkey(ev, snapBackKey);
-    if (!isG && !isM && !isSnapFront && !isSnapBack) return;
+    var isSnapFront = !isToggleNbMode && !isG && !isM && matchesHotkey(ev, snapFrontKey);
+    var isSnapBack = !isToggleNbMode && !isG && !isM && !isSnapFront && matchesHotkey(ev, snapBackKey);
+    if (!isToggleNbMode && !isG && !isM && !isSnapFront && !isSnapBack) return;
     if (!window.lidarInstances) return;
 
     if (!ds || ds.fcLicensed !== "1") {
@@ -703,7 +894,9 @@
     ev.preventDefault();
     ev.stopPropagation();
     ev.stopImmediatePropagation();
-    if (isG) {
+    if (isToggleNbMode) {
+      toggleNbSnapMode();
+    } else if (isG) {
       snapSelectedPair(!!ev.shiftKey);
     } else if (isM) {
       fitSelectedCubeLength("vertical", !!ev.shiftKey);
