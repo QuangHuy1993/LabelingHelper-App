@@ -18,7 +18,12 @@
 
   function isOcclusionLabelText_(text) {
     var t = C.normAutoValidText_(text);
-    return t.indexOf("遮挡率") !== -1 || t.indexOf("tỉ lệ che phủ") !== -1 || t.indexOf("ti le che phu") !== -1;
+    return (
+      t.indexOf("遮挡率") !== -1 ||
+      t.indexOf("occlusion") !== -1 ||
+      t.indexOf("tỉ lệ che phủ") !== -1 ||
+      t.indexOf("ti le che phu") !== -1
+    );
   }
 
   function isMotionLabelText_(text) {
@@ -48,22 +53,42 @@
 
   function isCityVehicleLabelText_(text) {
     var t = C.normAutoValidText_(text);
-    return t.indexOf("市政车辆分类") !== -1 || t.indexOf("phân loại xe đô thị") !== -1 || t.indexOf("phan loai xe do thi") !== -1;
+    return (
+      t.indexOf("市政车辆分类") !== -1 ||
+      t.indexOf("subname") !== -1 ||
+      t.indexOf("phân loại xe đô thị") !== -1 ||
+      t.indexOf("phan loai xe do thi") !== -1
+    );
   }
 
   function isCargoLabelText_(text) {
     var t = C.normAutoValidText_(text);
-    return t.indexOf("载货属性") !== -1 || t.indexOf("thuộc tính hàng hóa") !== -1 || t.indexOf("thuoc tinh hang hoa") !== -1;
+    return (
+      t.indexOf("载货属性") !== -1 ||
+      t.indexOf("with_cargo") !== -1 ||
+      t.indexOf("thuộc tính hàng hóa") !== -1 ||
+      t.indexOf("thuoc tinh hang hoa") !== -1
+    );
   }
 
   function isTrailedLabelText_(text) {
     var t = C.normAutoValidText_(text);
-    return t.indexOf("是否被拖") !== -1 || t.indexOf("có bị kéo đi") !== -1 || t.indexOf("co bi keo di") !== -1;
+    return (
+      t.indexOf("是否被拖") !== -1 ||
+      t.indexOf("trailed") !== -1 ||
+      t.indexOf("có bị kéo đi") !== -1 ||
+      t.indexOf("co bi keo di") !== -1
+    );
   }
 
   function isJiraObjLabelText_(text) {
     var t = C.normAutoValidText_(text);
-    return t.indexOf("关键目标") !== -1 || t.indexOf("mục tiêu liên quan") !== -1 || t.indexOf("muc tieu lien quan") !== -1;
+    return (
+      t.indexOf("关键目标") !== -1 ||
+      t.indexOf("jira_key_obj") !== -1 ||
+      t.indexOf("mục tiêu liên quan") !== -1 ||
+      t.indexOf("muc tieu lien quan") !== -1
+    );
   }
 
   function findFormItemByLabel_(root, predicate) {
@@ -149,38 +174,36 @@
       want === "0"
     );
 
+    var isOcclusionQuery = isOccludedQuery || isNoOcclusionQuery || isHeavilyOccludedQuery;
+
     for (var i = 0; i < inputs.length; i++) {
       var input = inputs[i];
       var val = String(input.value).trim().toLowerCase();
       var label = input.closest("label") || input.closest(".easyform-radio-wrapper") || input.parentElement;
       var labelText = String(label ? label.textContent : "").trim().toLowerCase();
 
-      if (val === want || val === "cipo" + want || "cipo" + val === want) {
+      if (!isOcclusionQuery && (val === want || val === "cipo" + want || "cipo" + val === want)) {
         target = input;
         break;
       }
-      if (labelText === want || (want && labelText.indexOf(want) !== -1)) {
+      if (!isOcclusionQuery && (labelText === want || (want && labelText.indexOf(want) !== -1))) {
         target = input;
         break;
+      }
+      if (isNoOcclusionQuery) {
+        if (classifyOcclusionState_(val) === "slight" || classifyOcclusionState_(labelText) === "slight") {
+          target = input;
+          break;
+        }
       }
       if (isOccludedQuery) {
-        if (
-          val === "occluded" || val === "partially occluded" ||
-          (val.indexOf("30") !== -1 && val.indexOf("70") !== -1) ||
-          labelText.indexOf("occluded") !== -1 || labelText.indexOf("partially") !== -1 ||
-          (labelText.indexOf("30") !== -1 && labelText.indexOf("70") !== -1)
-        ) {
+        if (classifyOcclusionState_(val) === "medium" || classifyOcclusionState_(labelText) === "medium") {
           target = input;
           break;
         }
       }
       if (isHeavilyOccludedQuery) {
-        if (
-          val === "heavily occluded" ||
-          (val.indexOf("70") !== -1 && (val.indexOf("100") !== -1 || val.indexOf(">") !== -1)) ||
-          labelText.indexOf("heavily") !== -1 || labelText.indexOf("nghiêm trọng") !== -1 ||
-          (labelText.indexOf("70") !== -1 && (labelText.indexOf("100") !== -1 || labelText.indexOf(">") !== -1))
-        ) {
+        if (classifyOcclusionState_(val) === "heavy" || classifyOcclusionState_(labelText) === "heavy") {
           target = input;
           break;
         }
@@ -339,45 +362,56 @@
     return "";
   }
 
+  function classifyOcclusionState_(raw) {
+    var s = String(raw || "").trim().toLowerCase();
+    if (!s) return "";
+    if (
+      s.indexOf("slightly") !== -1 ||
+      s.indexOf("<30") !== -1 ||
+      s.indexOf("under 30") !== -1 ||
+      s.indexOf("0-30") !== -1 ||
+      s.indexOf("0~30") !== -1 ||
+      s.indexOf("unoccluded") !== -1 ||
+      s.indexOf("no occlusion") !== -1 ||
+      s === "none"
+    ) {
+      return "slight";
+    }
+    if (
+      s.indexOf("heavily") !== -1 ||
+      s.indexOf(">70") !== -1 ||
+      s.indexOf("70-100") !== -1 ||
+      s.indexOf("70~100") !== -1 ||
+      s.indexOf("nghiêm trọng") !== -1 ||
+      s.indexOf("nghiem trong") !== -1 ||
+      s.indexOf("严重") !== -1
+    ) {
+      return "heavy";
+    }
+    if (
+      (s.indexOf("30") !== -1 && s.indexOf("70") !== -1) ||
+      s.indexOf("partially") !== -1 ||
+      s.indexOf("moderately") !== -1 ||
+      s.indexOf("trung bình") !== -1 ||
+      s.indexOf("trung binh") !== -1 ||
+      s.indexOf("occluded") !== -1
+    ) {
+      return "medium";
+    }
+    return "";
+  }
+
   function getToggledOcclusionValue_(item) {
-    var text = getActiveOcclusionText_().toLowerCase();
-    if (text) {
-      var is30To70 = (
-        text.indexOf("30%~70%") !== -1 ||
-        text.indexOf("30-70") !== -1 ||
-        (text.indexOf("30") !== -1 && text.indexOf("70") !== -1) ||
-        text.indexOf("partially") !== -1 ||
-        text.indexOf("trung bình") !== -1 ||
-        text.indexOf("trung binh") !== -1
-      );
-      return is30To70 ? "slightly occluded" : "occluded";
+    var text = getActiveOcclusionText_();
+    var activeState = classifyOcclusionState_(text);
+    if (activeState) {
+      return activeState === "medium" ? "slightly occluded" : "occluded";
     }
 
     var currentVal = getCheckedRadioValueInItem_(item);
-    if (currentVal) {
-      var cVal = String(currentVal).trim().toLowerCase();
-      var isSlightOrNone = (
-        cVal === "slightly occluded" ||
-        cVal.indexOf("slightly") !== -1 ||
-        cVal.indexOf("<30") !== -1 ||
-        cVal.indexOf("under 30") !== -1 ||
-        cVal.indexOf("unoccluded") !== -1 ||
-        cVal.indexOf("none") !== -1 ||
-        cVal === "0-30" ||
-        cVal === "0-30%"
-      );
-      if (isSlightOrNone) return "occluded";
-
-      var is30To70Checked = (
-        cVal === "occluded" ||
-        cVal === "partially occluded" ||
-        cVal === "30-70" ||
-        cVal === "30%-70%" ||
-        cVal === "30%~70%" ||
-        cVal.indexOf("30") !== -1 ||
-        cVal.indexOf("partially") !== -1
-      );
-      if (is30To70Checked) return "slightly occluded";
+    var checkedState = classifyOcclusionState_(currentVal);
+    if (checkedState) {
+      return checkedState === "medium" ? "slightly occluded" : "occluded";
     }
     return "occluded";
   }

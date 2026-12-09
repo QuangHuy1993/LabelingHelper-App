@@ -51,3 +51,12 @@ Khi người dùng yêu cầu **"phát hành bản mới"**, **"build và đẩy
 ## Ghi chú
 - Khi chạy test local từ IDE Electron, luôn `unset ELECTRON_RUN_AS_NODE` trước khi chạy `electron .` hoặc `electron-builder`.
 - Không tự ý khởi động lại ngang khi nhân viên đang làm việc; `electron-updater` tự tải ngầm và hiện nút **"Có bản mới vX.Y.Z"** trên thanh công cụ để người dùng chủ động khởi động lại.
+
+## Bảo vệ mã nguồn khi đóng gói (Obfuscate / Chống dịch ngược)
+Khi cần chống giải nén `app.asar` để đọc/copy code:
+1. **Không sửa trực tiếp vào `src/` gốc**: Build bản làm rối ra thư mục tạm (ví dụ `dist-src/`) bằng `javascript-obfuscator` (giống `Tool_DataLabel/scripts/build.mjs --obfuscate`) rồi trỏ `electron-builder` đóng gói từ thư mục tạm đó.
+2. **Các lưu ý để không gây lỗi runtime**:
+   - Giữ nguyên tên hàm/biến global mà Appen hoặc giao tiếp IPC/bridge phụ thuộc (`__FC_CORE_REL__`, `window.CameraProjection`, `window.electronAPI`, `ipcMain` channel names).
+   - Tránh `selfDefending: true` hoặc `debugProtection: true` cho các script inject vào trang web Appen (`src/extension/js/content/main-world-*.js`) vì dễ làm chậm hoặc lỗi khi mở DevTools.
+   - Bật `asar: true` (mặc định của `electron-builder`), và nếu dùng `bytenode` cho `src/main/` phải biên dịch đúng kiến trúc (`arm64` macOS và `x64` Windows) trên từng OS tương ứng.
+3. **Kiểm tra bắt buộc trước khi phát hành**: Chạy bản đã obfuscate để test đủ 4 luồng (kích hoạt key, inject Appen `G`/`N`/`B`/`M`, Camera Realtime 2K/4K, và auto-updater) trước khi `gh release create`.
