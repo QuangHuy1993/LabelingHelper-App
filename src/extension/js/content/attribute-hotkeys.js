@@ -212,7 +212,7 @@
         if (
           val === "true" || val === "yes" || val === "1" ||
           labelText === "true" || labelText === "yes" || labelText === "có" || labelText === "是" ||
-          labelText.indexOf("có") !== -1 || labelText.indexOf("是") !== -1
+          /\byes\b/.test(labelText) || labelText.indexOf("có") !== -1 || labelText.indexOf("是") !== -1
         ) {
           target = input;
           break;
@@ -222,7 +222,7 @@
         if (
           val === "false" || val === "no" || val === "0" ||
           labelText === "false" || labelText === "no" || labelText === "không" || labelText === "否" ||
-          labelText.indexOf("không") !== -1 || labelText.indexOf("khong") !== -1 || labelText.indexOf("否") !== -1
+          /\bno\b/.test(labelText) || labelText.indexOf("không") !== -1 || labelText.indexOf("khong") !== -1 || labelText.indexOf("否") !== -1
         ) {
           target = input;
           break;

@@ -72,7 +72,7 @@
           res.motion = val;
         } else if (lKey.indexOf("cipo") !== -1) {
           res.cipo = val;
-        } else if (lKey.indexOf("city") !== -1 || lKey.indexOf("do thi") !== -1 || key.indexOf("市政") !== -1) {
+        } else if (lKey.indexOf("city") !== -1 || lKey.indexOf("subname") !== -1 || lKey.indexOf("do thi") !== -1 || key.indexOf("市政") !== -1) {
           res.city = val;
         } else if (lKey.indexOf("cargo") !== -1 || lKey.indexOf("load") !== -1 || lKey.indexOf("hang hoa") !== -1 || key.indexOf("载货") !== -1) {
           res.cargo = val;

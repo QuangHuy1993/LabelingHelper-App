@@ -19,6 +19,82 @@
   const attrEl = $("#attrToggle");
   const hd4kEl = $("#hd4kToggle");
 
+  let currentUiLang = "vi";
+
+  const CAM_LABELS_ZH = {
+    "Trước (Xa)": "前视 (长焦)",
+    "Trước (Rộng)": "前视 (广角)",
+    "Sau (Chính)": "后视 (主)",
+    "Trái · Trước": "左前",
+    "Trái · Sau": "左后",
+    "Phải · Trước": "右前",
+    "Phải · Sau": "右后"
+  };
+
+  const ATTR_NAMES_ZH = {
+    valid: "有效框",
+    occlusion: "遮挡率",
+    motion_state: "动 / 静",
+    CIPO: "CIPO",
+    subname: "市政车辆分类",
+    with_cargo: "是否载货",
+    trailed: "是否被拖",
+    jira_key_obj: "关键目标"
+  };
+
+  const OCCLUSION_LABELS_ZH = {
+    "slightly occluded": "遮挡 <30%",
+    "slight occlusion": "遮挡 <30%",
+    "not occluded": "遮挡 <30%",
+    "no occlusion": "遮挡 <30%",
+    unoccluded: "遮挡 <30%",
+    occluded: "遮挡 30%–70%",
+    "partially occluded": "遮挡 30%–70%",
+    "moderately occluded": "遮挡 30%–70%",
+    "medium occlusion": "遮挡 30%–70%",
+    "heavily occluded": "严重遮挡 >70%",
+    "severely occluded": "严重遮挡 >70%",
+    "fully occluded": "严重遮挡 >70%",
+    "30%-70%": "遮挡 30%–70%",
+    "0%-30%": "遮挡 <30%"
+  };
+
+  function isZh() {
+    return currentUiLang === "zh-CN";
+  }
+
+  function localizeCamLabel(label) {
+    return isZh() ? (CAM_LABELS_ZH[label] || label) : label;
+  }
+
+  function applyCameraViewerLanguage(lang) {
+    currentUiLang = lang === "zh-CN" ? "zh-CN" : "vi";
+    document.documentElement.lang = currentUiLang;
+    const setToggleText = (inputEl, txt) => {
+      if (!inputEl || !inputEl.parentElement) return;
+      for (const n of inputEl.parentElement.childNodes) {
+        if (n.nodeType === 3 && n.nodeValue.trim()) {
+          n.nodeValue = " " + txt;
+          break;
+        }
+      }
+    };
+    setToggleText(allCamsEl, isZh() ? "7路相机" : "7 Camera");
+    setToggleText(overlayEl, isZh() ? "3D框" : "Khung 3D");
+    setToggleText(focusEl, isZh() ? "局部放大" : "Focus Zoom");
+    setToggleText(attrEl, isZh() ? "属性" : "Thuộc tính");
+    if (!currentState) {
+      statusEl.textContent = isZh() ? "等待连接 Appen..." : "Đang chờ kết nối Appen...";
+      emptyEl.textContent = isZh()
+        ? "请在主窗口打开标注任务并选择一个目标以实时查看相机画面。"
+        : "Mở bài làm việc trên cửa sổ chính và chọn một vật thể để xem camera realtime.";
+      attrTitle.textContent = isZh() ? "目标属性" : "Thuộc tính vật thể";
+      attrContent.textContent = isZh() ? "尚未选择目标。" : "Chưa chọn vật thể.";
+    } else {
+      renderState(currentState);
+    }
+  }
+
   const ATTR_NAMES = {
     valid: "Hộp hợp lệ",
     occlusion: "Che phủ",
@@ -442,12 +518,16 @@
     if (!attrEl.checked) return;
 
     const idText = st && (st.displayId || st.selectedId) ? (st.displayId || st.selectedId) : null;
-    const cat = removeChinese(st && st.category) || "Chưa phân loại";
-    attrTitle.textContent = idText ? `${cat} · ID ${idText}` : "Thuộc tính vật thể";
+    const cat = isZh()
+      ? (String((st && st.category) || "").trim() || "未分类")
+      : (removeChinese(st && st.category) || "Chưa phân loại");
+    attrTitle.textContent = idText
+      ? `${cat} · ID ${idText}`
+      : (isZh() ? "目标属性" : "Thuộc tính vật thể");
 
     attrContent.replaceChildren();
     if (!idText) {
-      attrContent.textContent = "Chưa chọn vật thể trên Appen.";
+      attrContent.textContent = isZh() ? "尚未在 Appen 中选择目标。" : "Chưa chọn vật thể trên Appen.";
       return;
     }
 
@@ -460,7 +540,9 @@
 
     const entries = Object.entries(attrs).filter(([k]) => !k.startsWith("_"));
     if (!entries.length) {
-      attrContent.textContent = "Vật thể đã có dữ liệu 3D live; chưa có thuộc tính bổ sung.";
+      attrContent.textContent = isZh()
+        ? "目标已获取 3D 实时数据，暂无附加属性。"
+        : "Vật thể đã có dữ liệu 3D live; chưa có thuộc tính bổ sung.";
       return;
     }
 
@@ -469,14 +551,20 @@
       row.className = "attr-row";
       const lbl = document.createElement("span");
       lbl.className = "attr-label";
-      lbl.textContent = ATTR_NAMES[k] || removeChinese(k) || k;
+      lbl.textContent = (isZh() ? ATTR_NAMES_ZH[k] : ATTR_NAMES[k]) || removeChinese(k) || k;
       const val = document.createElement("span");
       val.className = "attr-value";
       const str = v == null || v === "" ? "—" : String(v);
       const norm = str.trim().toLowerCase();
-      val.textContent = k === "occlusion"
-        ? (OCCLUSION_LABELS[norm] || removeChinese(str) || "—")
-        : (norm === "true" ? "Có" : norm === "false" ? "Không" : (removeChinese(ATTR_VALUES[str] || ATTR_VALUES[norm] || str) || "—"));
+      if (isZh()) {
+        val.textContent = k === "occlusion"
+          ? (OCCLUSION_LABELS_ZH[norm] || str || "—")
+          : (norm === "true" ? "是" : norm === "false" ? "否" : (str || "—"));
+      } else {
+        val.textContent = k === "occlusion"
+          ? (OCCLUSION_LABELS[norm] || removeChinese(str) || "—")
+          : (norm === "true" ? "Có" : norm === "false" ? "Không" : (removeChinese(ATTR_VALUES[str] || ATTR_VALUES[norm] || str) || "—"));
+      }
       row.append(lbl, val);
       attrContent.append(row);
     }
@@ -495,8 +583,12 @@
 
     if (!hasCalibs || !hasImages) {
       emptyEl.hidden = false;
-      emptyEl.textContent = "Đang chờ Appen tải dữ liệu camera & calibration của bài...";
-      statusEl.textContent = `Frame ${frameNum}${total ? "/" + total : ""} · Chờ camera`;
+      emptyEl.textContent = isZh()
+        ? "正在等待 Appen 加载相机画面与标定参数..."
+        : "Đang chờ Appen tải dữ liệu camera & calibration của bài...";
+      statusEl.textContent = isZh()
+        ? `帧 ${frameNum}${total ? "/" + total : ""} · 等待相机`
+        : `Frame ${frameNum}${total ? "/" + total : ""} · Chờ camera`;
       return;
     }
 
@@ -526,17 +618,25 @@
     gridEl.classList.toggle("seven-mode", allCamsEl.checked);
     const gridWrapEl = gridEl.parentElement;
     if (gridWrapEl) gridWrapEl.classList.toggle("scroll-mode", allCamsEl.checked);
-    statusEl.textContent = `Frame ${frameNum}${total ? "/" + total : ""} · ${idLabel ? "ID " + idLabel : "Chưa chọn xe"} · ${selected.length} cam`;
+    statusEl.textContent = isZh()
+      ? `帧 ${frameNum}${total ? "/" + total : ""} · ${idLabel ? "ID " + idLabel : "未选择目标"} · ${selected.length} 路`
+      : `Frame ${frameNum}${total ? "/" + total : ""} · ${idLabel ? "ID " + idLabel : "Chưa chọn xe"} · ${selected.length} cam`;
 
     if (!st.selectedId) {
       emptyEl.hidden = false;
-      emptyEl.textContent = "Hãy click chọn một vật thể (hoặc tạo xe mới) trên Appen — Camera sẽ tự chiếu realtime.";
+      emptyEl.textContent = isZh()
+        ? "请在 Appen 中点击选择一个目标（或新建框）— 相机将自动实时投影。"
+        : "Hãy click chọn một vật thể (hoặc tạo xe mới) trên Appen — Camera sẽ tự chiếu realtime.";
     } else if (!st.cube) {
       emptyEl.hidden = false;
-      emptyEl.textContent = `Đã chọn ID ${idLabel}, nhưng vật thể này chưa có box ở Frame ${frameNum}.`;
+      emptyEl.textContent = isZh()
+        ? `已选中 ID ${idLabel}，但该目标在第 ${frameNum} 帧暂无框。`
+        : `Đã chọn ID ${idLabel}, nhưng vật thể này chưa có box ở Frame ${frameNum}.`;
     } else if (st.sourceKind === "nearby") {
       emptyEl.hidden = false;
-      emptyEl.textContent = `Đang mượn tạm tọa độ từ Frame ${(st.nearFrame || 0) + 1} (chưa có box trực tiếp ở Frame ${frameNum}).`;
+      emptyEl.textContent = isZh()
+        ? `临时借用第 ${(st.nearFrame || 0) + 1} 帧坐标（第 ${frameNum} 帧暂无直接标注框）。`
+        : `Đang mượn tạm tọa độ từ Frame ${(st.nearFrame || 0) + 1} (chưa có box trực tiếp ở Frame ${frameNum}).`;
     } else {
       emptyEl.hidden = true;
     }
@@ -561,7 +661,7 @@
       used.add(card);
       card.style.order = String(orderIdx);
       card.querySelector(".camnum").textContent = "Cam " + (camInfo.i + 1);
-      card.querySelector(".camname strong").textContent = camInfo.label;
+      card.querySelector(".camname strong").textContent = localizeCamLabel(camInfo.label);
 
       const layer = card.querySelector(".zoomlayer");
       const cw = P.DEFAULT_WIDTHS[camInfo.i];
@@ -636,5 +736,11 @@
     window.cameraViewerBridge.getSnapshot().then((st) => {
       if (st) renderState(st);
     });
+    if (window.cameraViewerBridge.onUiLanguageChanged) {
+      window.cameraViewerBridge.onUiLanguageChanged(applyCameraViewerLanguage);
+    }
+    if (window.cameraViewerBridge.getUiLanguage) {
+      window.cameraViewerBridge.getUiLanguage().then(applyCameraViewerLanguage).catch(() => {});
+    }
   }
 })();

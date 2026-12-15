@@ -382,6 +382,11 @@ function createMainWindow(opts = {}) {
     if (lastUpdaterStatus && isViewAlive(toolbarView)) {
       toolbarView.webContents.send(CH.UPDATER_STATUS, lastUpdaterStatus);
     }
+    const langRes = store.get("frameCounterUiLanguage");
+    const uiLang = langRes && langRes.frameCounterUiLanguage === "zh-CN" ? "zh-CN" : "vi";
+    if (isViewAlive(toolbarView)) {
+      toolbarView.webContents.send(CH.UI_LANGUAGE_CHANGED, uiLang);
+    }
     broadcastTabs(ctx);
     syncNavStateForCtx(ctx);
   });
@@ -406,6 +411,13 @@ function createMainWindow(opts = {}) {
     }
     if (!sidePanelView.webContents.isDestroyed()) {
       sidePanelView.webContents.send(CH.STORE_CHANGED, changes);
+    }
+    if (changes && Object.prototype.hasOwnProperty.call(changes, "frameCounterUiLanguage")) {
+      const nextLang = changes.frameCounterUiLanguage && changes.frameCounterUiLanguage.newValue === "zh-CN" ? "zh-CN" : "vi";
+      if (isViewAlive(toolbarView)) toolbarView.webContents.send(CH.UI_LANGUAGE_CHANGED, nextLang);
+      if (ctx.cameraWindow && !ctx.cameraWindow.isDestroyed()) {
+        ctx.cameraWindow.webContents.send(CH.UI_LANGUAGE_CHANGED, nextLang);
+      }
     }
   });
 

@@ -123,6 +123,7 @@
     var loadingSubEl  = popupEl.querySelector("#fc-loading-sub");
     if (loadingMainEl) loadingMainEl.textContent = "⚡ Đang tải và phân tích dữ liệu qua API...";
     if (loadingSubEl) loadingSubEl.textContent = "Đang kết nối object_content review.json...";
+    applyRelationUiLanguage(popupEl);
 
     function findReviewJsonUrl() {
       // 1. ƯU TIÊN SỐ 1: URL file review mới nhất vừa được server tạo ra sau khi bấm Lưu (save_annotation)
@@ -453,6 +454,7 @@
             executeApiAnalysis(cachedData);
           } else {
             if (loadingMainEl) loadingMainEl.textContent = "❌ Lỗi khi tải dữ liệu API review.json";
+            applyRelationUiLanguage(popupEl);
             if (loadingSubEl) loadingSubEl.textContent = String(err.message || err);
           }
         });
@@ -462,6 +464,7 @@
       console.warn("[Frame Counter] ⚠️ Chưa tìm thấy URL review.json trong Network/Memory!");
       if (loadingMainEl) loadingMainEl.textContent = "⚠️ Chưa tìm thấy dữ liệu API review.json";
       if (loadingSubEl) loadingSubEl.textContent = "Vui lòng thao tác tải frame trên web hoặc đợi 2-3 giây rồi bấm PageUp lại.";
+      applyRelationUiLanguage(popupEl);
     }
     return;
 
@@ -1098,6 +1101,7 @@
       </div>`;
 
     container.innerHTML = fullHtml;
+    applyRelationUiLanguage(container);
 
     var closeBtn = container.querySelector("#fc-close-popup-btn");
     var closeBtnX = container.querySelector("#fc-close-popup-btn-x");
@@ -1223,6 +1227,111 @@
     };
   }
 
+
+  var REL_ZH_EXACT = {
+    "Tool By Huy Béo": "标注质检助手",
+    "Tự động kiểm tra tương thích Đầu xe và Thân xe": "自动检查车头与车身兼容性",
+    "Check Thuộc Tính Khớp": "属性一致性检查",
+    "Kiểm Tra Liên Kết Xe": "车辆关联检查",
+    "Kiểm Tra SUV & Sedan": "SUV 与轿车尺寸检查",
+    "📊 Thống Kê & Kiểm Duyệt QA": "📊 全局统计与 QA 质检",
+    "Mẹo: Có thể dùng Auto sửa hoặc Đánh lỗi tất cả để làm hàng loạt.": "提示：可使用“自动修复”或“全部标错”进行批量处理。",
+    "☑️ Chọn tất cả": "☑️ 全选",
+    "⚙️ Auto sửa": "⚙️ 自动修复",
+    "🚨 Đánh lỗi tất cả": "🚨 全部标错",
+    "🔄 Quét lại": "🔄 重新扫描",
+    "Đóng (Esc)": "关闭 (Esc)",
+    "Đầu xe": "车头",
+    "Thân xe": "车身",
+    "Không có": "无",
+    "⚠️ Chi tiết sai lệch:": "⚠️ 异常详情：",
+    "🔍 Chưa đọc được thuộc tính từ modal — hãy mở xe trong 3D view rồi bấm Quét lại.": "🔍 暂未读取到属性 — 请在 3D 视图中打开目标属性面板后点击重新扫描。",
+    "⚡ Đang tải và phân tích dữ liệu qua API...": "⚡ 正在通过 API 加载并分析数据...",
+    "Đang kết nối object_content review.json...": "正在连接 object_content review.json...",
+    "❌ Lỗi khi tải dữ liệu API review.json": "❌ 加载 API review.json 数据失败",
+    "⚠️ Chưa tìm thấy dữ liệu API review.json": "⚠️ 暂未检测到 API review.json 数据",
+    "Vui lòng thao tác tải frame trên web hoặc đợi 2-3 giây rồi bấm PageUp lại.": "请在页面加载帧数据或等待 2-3 秒后再次按 PageUp。",
+    "Tổng đối tượng trong bài": "本任务目标总数",
+    "Độ sẵn sàng nộp bài (QA Score)": "提交就绪度 (QA 评分)",
+    "🎉 Tuyệt đối an toàn! Bài làm không có cảnh báo nào.": "🎉 完全安全！当前任务未发现任何异常警告。",
+    "Phân Loại Số Lượng Đối Tượng": "各类别目标数量统计",
+    "✅ Toàn bộ Thân xe / Rơ-moóc đã có liên kết": "✅ 所有车身 / 挂车均已建立关联",
+    "✅ Cọc tiêu & Cọc chắn đều ở trạng thái Tĩnh": "✅ 所有锥桶与防撞桶均为静止状态",
+    "✅ Hợp lệ & Tỉ lệ che phủ đồng nhất chuẩn": "✅ 有效性框与遮挡率完全一致",
+    "✅ Quy chuẩn CIPO của hộp Không hợp lệ đạt chuẩn": "✅ 无效框的 CIPO 规范全部合格",
+    "✅ 100% đối tượng hợp lệ đều điền đủ 7 thuộc tính": "✅ 100% 有效框均已填满 7 项属性",
+    "✅ Tất cả L ≤ 4.0m": "✅ 全部 L ≤ 4.0m",
+    "✅ Tất cả L ≥ 4.0m": "✅ 全部 L ≥ 4.0m",
+    "✅ Hợp lệ": "✅ 合格",
+    "⚠️ Sedan L > 4m": "⚠️ 轿车 L > 4m",
+    "⚠️ SUV L < 4m": "⚠️ SUV L < 4m",
+    "🔍 Chưa rõ L": "🔍 未知 L",
+    "Chưa liên kết": "未关联",
+    "Thiếu liên kết": "缺少关联",
+    "Click để đổi chiều nguồn chuẩn (Đầu xe ➔ Thân xe hoặc Thân xe ➔ Đầu xe)": "点击切换主从基准方向（车头 ➔ 车身 或 车身 ➔ 车头）"
+  };
+
+  var REL_ZH_PATTERNS = [
+    [/(\d+)\s+đối tượng\s*•\s*Báo cáo QA Toàn Bài/g, "$1 个目标 • 全局 QA 报告"],
+    [/(\d+)\s+lỗi kích thước L\s*\/\s*(\d+)\s+xe SUV & Sedan/g, "$1 个尺寸 L 异常 / $2 辆 SUV 与轿车"],
+    [/(\d+)\s+xe SUV & Sedan — Tất cả kích thước hợp lệ ✅/g, "$1 辆 SUV 与轿车 — 尺寸全部合格 ✅"],
+    [/(\d+)\s+lỗi liên kết \((\d+)\s+xe chưa tạo liên kết\)/g, "$1 个关联异常（$2 辆未建立关联）"],
+    [/(\d+)\s+liên kết — Tất cả hợp lệ ✅/g, "$1 组关联 — 全部合格 ✅"],
+    [/(\d+)\s+lỗi thuộc tính\s*\/\s*(\d+)\s+liên kết/g, "$1 个属性异常 / $2 组关联"],
+    [/(\d+)\s+liên kết — Tất cả khớp thuộc tính ✅/g, "$1 组关联 — 属性全部一致 ✅"],
+    [/Mối quan hệ:\s*/g, "关联类型："],
+    [/Có\s+(\d+)\s+mối quan hệ liên kết đã tạo/g, "已创建 $1 组关联关系"],
+    [/⚠️ Phát hiện\s+(\d+)\s+điểm cần kiểm tra trước khi Nộp!/g, "⚠️ 发现 $1 项问题，请在提交前核查！"],
+    [/⚠️ Có\s+(\d+)\s+Thân xe \/ Rơ-moóc chưa tạo liên kết/g, "⚠️ 有 $1 个车身 / 挂车尚未建立关联"],
+    [/⚠️ Có\s+(\d+)\s+cặp liên kết bị lệch thông số hoặc thiếu frame/g, "⚠️ 有 $1 组关联存在属性不一致或漏帧"],
+    [/✅ Toàn bộ\s+(\d+)\s+cặp liên kết đều khớp 100%/g, "✅ 全部 $1 组关联 100% 一致"],
+    [/🚨 Có\s+(\d+)\s+Cọc tiêu \/ Cọc chắn bị set Chuyển động \(Moving\)/g, "🚨 有 $1 个锥桶 / 防撞桶被设为运动 (Moving)"],
+    [/🚨 Có\s+(\d+)\s+đối tượng mâu thuẫn Hợp lệ & Tỉ lệ che phủ/g, "🚨 有 $1 个目标存在有效性与遮挡率冲突"],
+    [/🚨 Có\s+(\d+)\s+đối tượng Không hợp lệ nhưng lại gán CIPO 1, 2, 3, 5/g, "🚨 有 $1 个无效框却被标记了 CIPO 1, 2, 3, 5"],
+    [/🚨 Có\s+(\d+)\s+đối tượng Hợp lệ bị THIẾU thuộc tính \(Bắt buộc đủ 7 thuộc tính\)/g, "🚨 有 $1 个有效框缺少属性（需填满 7 项属性）"],
+    [/⚠️\s+(\d+)\s+xe vượt tiêu chuẩn \(>4\.0m\)/g, "⚠️ $1 辆超出标准 (>4.0m)"],
+    [/⚠️\s+(\d+)\s+xe chưa đủ tiêu chuẩn \(<4\.0m\)/g, "⚠️ $1 辆未达标准 (<4.0m)"],
+    [/Hợp lệ nhưng che phủ 70%~100%/g, "有效框但遮挡率 70%~100%"],
+    [/Hộp hợp lệ nhưng che phủ 70%~100%/g, "有效框但遮挡率 70%~100%"],
+    [/Hộp không hợp lệ nhưng che phủ/g, "无效框但遮挡率为"],
+    [/Thiếu liên kết ở các frame:/g, "以下帧缺少关联："],
+    [/chưa được tạo liên kết Relations!/g, "尚未建立 Relations 关联！"],
+    [/Chưa liên kết/g, "未关联"]
+  ];
+
+  function translateRelString(str) {
+    var s = String(str == null ? "" : str);
+    var trimmed = s.trim();
+    if (!trimmed) return s;
+    if (REL_ZH_EXACT[trimmed]) return s.replace(trimmed, REL_ZH_EXACT[trimmed]);
+    var out = s;
+    for (var i = 0; i < REL_ZH_PATTERNS.length; i++) {
+      out = out.replace(REL_ZH_PATTERNS[i][0], REL_ZH_PATTERNS[i][1]);
+    }
+    return out;
+  }
+
+  function applyRelationUiLanguage(root) {
+    try {
+      var isZh = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.fcUiLanguage === "zh-CN";
+      if (!isZh || !root) return;
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      var node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && (node.parentElement.tagName === "SCRIPT" || node.parentElement.tagName === "STYLE")) continue;
+        var next = translateRelString(node.nodeValue);
+        if (next !== node.nodeValue) node.nodeValue = next;
+      }
+      if (root.querySelectorAll) {
+        var titled = root.querySelectorAll("[title]");
+        for (var i = 0; i < titled.length; i++) {
+          var t = titled[i].getAttribute("title");
+          var nt = translateRelString(t);
+          if (nt !== t) titled[i].setAttribute("title", nt);
+        }
+      }
+    } catch (e) {}
+  }
 
   R.showProgressOverlay = showProgressOverlay;
   R.hideProgressOverlay = hideProgressOverlay;

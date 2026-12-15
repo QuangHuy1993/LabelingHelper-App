@@ -175,6 +175,14 @@
     return null;
   }
 
+  function isZhUi() {
+    try {
+      return document.documentElement && document.documentElement.dataset && document.documentElement.dataset.fcUiLanguage === "zh-CN";
+    } catch {
+      return false;
+    }
+  }
+
   function showToast(msg, isError) {
     try {
       var existing = document.getElementById("__fc_snap_toast__");
@@ -204,6 +212,88 @@
         if (el.parentNode) el.parentNode.removeChild(el);
       }, 2200);
     } catch (e) {}
+  }
+
+  var SNAP_UNDO_LIMIT = 30;
+  var snapUndoStack = [];
+
+  function cloneCubeSnapshot(c) {
+    if (!c || typeof c !== "object") return null;
+    return Object.assign({}, c, {
+      position: c.position ? { x: c.position.x, y: c.position.y, z: c.position.z } : c.position,
+      rotation: c.rotation ? { x: c.rotation.x, y: c.rotation.y, z: c.rotation.z } : c.rotation,
+      quaternion: c.quaternion ? { x: c.quaternion.x, y: c.quaternion.y, z: c.quaternion.z, w: c.quaternion.w } : c.quaternion,
+      dimension: c.dimension ? { x: c.dimension.x, y: c.dimension.y, z: c.dimension.z } : c.dimension
+    });
+  }
+
+  function pushSnapUndo(entries) {
+    if (!Array.isArray(entries) || !entries.length) return;
+    snapUndoStack.push({ entries: entries, at: Date.now() });
+    if (snapUndoStack.length > SNAP_UNDO_LIMIT) snapUndoStack.shift();
+  }
+
+  function cubeMatchesAfter(cur, item) {
+    if (!cur || cur.isEmpty || !cur.position || !item.afterPos) return false;
+    var dp = Math.abs((Number(cur.position.x) || 0) - item.afterPos.x)
+      + Math.abs((Number(cur.position.y) || 0) - item.afterPos.y)
+      + Math.abs((Number(cur.position.z) || 0) - item.afterPos.z);
+    if (dp > 0.005) return false;
+    if (item.afterRot && cur.rotation) {
+      var dr = Math.abs((Number(cur.rotation.y) || 0) - item.afterRot.y);
+      if (dr > 0.005) return false;
+    }
+    return true;
+  }
+
+  function tryUndoLastSnap() {
+    var li = window.lidarInstances;
+    if (!li || !li.instancesTree || !snapUndoStack.length) return false;
+    var curFrame = typeof li._currentFrame === "number" ? li._currentFrame : 0;
+    var top = snapUndoStack[snapUndoStack.length - 1];
+    if (!top || !top.entries || !top.entries.length) return false;
+
+    // Only intercept plain Z when at least one cube in the top batch is still at our exact post-edit state
+    // (if user manually dragged the box after N/B, let Appen's native Z undo the mouse drag first!)
+    var isMultiFrame = top.entries.length > 1;
+    var matches = false;
+    for (var i = 0; i < top.entries.length; i++) {
+      var it = top.entries[i];
+      if (!isMultiFrame && it.frameNum !== curFrame) continue;
+      var cMap = li.instancesTree[it.id] && li.instancesTree[it.id].cubes;
+      var cur = cMap && cMap[it.frameNum];
+      if (cubeMatchesAfter(cur, it)) {
+        matches = true;
+        break;
+      }
+    }
+    if (!matches) return false;
+
+    snapUndoStack.pop();
+    var restored = 0;
+    for (var j = 0; j < top.entries.length; j++) {
+      var e = top.entries[j];
+      try {
+        if (e.prevCube) {
+          if (typeof li.putCube === "function") li.putCube(e.prevCube);
+          else if (typeof li.updateCube === "function") li.updateCube(e.prevCube);
+          restored++;
+        } else if (typeof li.deleteCube === "function") {
+          li.deleteCube(e.id, e.frameNum);
+          restored++;
+        }
+      } catch (err) {}
+    }
+    if (typeof li.emitViewRefresh === "function") {
+      try { li.emitViewRefresh(); } catch (err) {}
+    }
+    var zh = isZhUi();
+    showToast(
+      restored > 1
+        ? (zh ? ("↩ 已撤销 " + restored + " 帧操作") : ("↩ Đã hoàn tác " + restored + " frame vừa chỉnh"))
+        : (zh ? "↩ 已撤销上一步贴边/对齐" : "↩ Đã hoàn tác bước vừa chỉnh")
+    );
+    return true;
   }
 
   function snapSelectedPair(allFrames) {
@@ -288,6 +378,7 @@
     var movedNum = movedSample && movedSample.number;
     var anchorNum = anchorSample && anchorSample.number;
 
+    var snapBatch = [];
     for (var f = 0; f < targetFrames.length; f++) {
       var fn = targetFrames[f];
       var mc = movedCubes[fn];
@@ -295,14 +386,17 @@
       if (!mc || !ac || mc.isEmpty || ac.isEmpty) continue;
       var t = computeSnappedTransform(mc, ac, snapMode);
       if (!t) continue;
+      var prevSnap = cloneCubeSnapshot(mc);
       var nextCube = Object.assign({}, mc, {
         position: t.position,
         rotation: t.rotation,
         quaternion: t.quaternion
       });
       li.updateCube(nextCube);
+      snapBatch.push({ id: movedId, frameNum: fn, prevCube: prevSnap, afterPos: t.position, afterRot: t.rotation });
       updatedCount++;
     }
+    if (snapBatch.length) pushSnapUndo(snapBatch);
 
     if (updatedCount > 0) {
       if (snapMode === "behind") {
@@ -568,6 +662,12 @@
     };
   }
 
+  function computeTopFlankAlignLocal(cube, pointsArray, preferredSide, options) {
+    var flank = globalThis.__FC_FLANK_ALIGN__;
+    if (!flank || typeof flank.computeTopFlankAlignTransform !== "function") return null;
+    return flank.computeTopFlankAlignTransform(cube, pointsArray, preferredSide, options);
+  }
+
   var lastMouseX = -1;
   var lastMouseY = -1;
 
@@ -592,8 +692,11 @@
     return false;
   }
 
-  function detectHoveredView() {
-    if (lastMouseX < 0 || lastMouseY < 0) return "SIDE";
+  var viewPanels = null;
+  var viewPanelsAt = 0;
+
+  function rebuildViewPanels() {
+    var panels = [];
     var all = document.querySelectorAll("div, span, button, label");
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
@@ -603,14 +706,42 @@
       var box = el.parentElement;
       for (var up = 0; up < 3 && box; up++) {
         var r = box.getBoundingClientRect();
-        if (r.width >= 90 && r.height >= 90 && r.width < window.innerWidth * 0.85) {
-          if (lastMouseX >= r.left && lastMouseX <= r.right && lastMouseY >= r.top && lastMouseY <= r.bottom) {
-            return txt;
-          }
+        if (r.width >= 90 && r.height >= 90 && r.width < window.innerWidth * 0.96) {
+          panels.push({ name: txt, el: box });
           break;
         }
         box = box.parentElement;
       }
+    }
+    viewPanels = panels;
+    viewPanelsAt = Date.now();
+  }
+
+  function viewPanelAtMouse() {
+    if (!viewPanels) return "";
+    for (var i = 0; i < viewPanels.length; i++) {
+      var item = viewPanels[i];
+      if (!item.el || !item.el.isConnected) return "";
+      var r = item.el.getBoundingClientRect();
+      if (r.width < 90 || r.height < 90) continue;
+      if (lastMouseX >= r.left && lastMouseX <= r.right && lastMouseY >= r.top && lastMouseY <= r.bottom) {
+        return item.name;
+      }
+    }
+    return "";
+  }
+
+  function detectHoveredView() {
+    if (lastMouseX < 0 || lastMouseY < 0) return "SIDE";
+    var now = Date.now();
+    if (!viewPanels || (viewPanels.length === 0 && now - viewPanelsAt > 800)) rebuildViewPanels();
+    var hit = viewPanelAtMouse();
+    if (hit) return hit;
+    // Panels move when the layout changes. Rescan, but not on every repeat.
+    if (now - viewPanelsAt > 250) {
+      rebuildViewPanels();
+      hit = viewPanelAtMouse();
+      if (hit) return hit;
     }
     return "SIDE";
   }
@@ -634,7 +765,7 @@
     var lidarState = store && store.getState ? store.getState().lidar : null;
     var selId = lidarState && lidarState.selectedCube;
     if (!selId) {
-      showToast("Hãy chọn 1 xe trước khi kéo sát!", true);
+      showToast(isZhUi() ? "请先选择一个目标后再贴边！" : "Hãy chọn 1 xe trước khi kéo sát!", true);
       return;
     }
 
@@ -642,13 +773,41 @@
     var cubesMap = li.instancesTree[selId] && li.instancesTree[selId].cubes;
     var cube = cubesMap && cubesMap[curFrame];
     if (!cube || cube.isEmpty) {
-      showToast("Xe đang chọn không có box ở frame hiện tại!", true);
+      showToast(isZhUi() ? "当前帧中选中的目标没有框！" : "Xe đang chọn không có box ở frame hiện tại!", true);
       return;
     }
 
     var hoveredView = detectHoveredView();
-    var viewGroup = hoveredView === "FRONT" ? "FRONT" : "SIDE";
+    var viewGroup = hoveredView === "FRONT" ? "FRONT" : (hoveredView === "TOP" ? "TOP" : "SIDE");
     var isFrontOrLeft = direction === "front";
+
+    var zh = isZhUi();
+    var nbMode = getNbSnapMode();
+    if (viewGroup === "TOP" && direction !== "vertical") {
+      var topRes = computeTopFlankAlignLocal(cube, pcPos.array, isFrontOrLeft ? -1 : 1, { widthStrategy: nbMode });
+      if (!topRes) {
+        showToast(zh ? "目标区域内点云数量不足，无法对齐！" : "Không đủ điểm ảnh trong vùng xe để căn sát!", true);
+        return;
+      }
+      if (topRes.unchanged) return;
+      var prevTopSnap = cloneCubeSnapshot(cube);
+      var nextTopCube = Object.assign({}, cube, {
+        position: topRes.position,
+        rotation: topRes.rotation,
+        quaternion: eulerXYZToQuaternion(topRes.rotation.x, topRes.rotation.y, topRes.rotation.z)
+      });
+      li.updateCube(nextTopCube);
+      pushSnapUndo([{ id: selId, frameNum: curFrame, prevCube: prevTopSnap, afterPos: topRes.position, afterRot: topRes.rotation }]);
+      var sideTxt = topRes.side === 1
+        ? (zh ? "右侧" : "hông Phải")
+        : (zh ? "左侧" : "hông Trái");
+      var topLabel = zh
+        ? ("[顶视图] 已拉直并贴齐" + sideTxt + " #")
+        : ("[TOP] Đã căn thẳng & sát " + sideTxt + " #");
+      var topTag = nbMode === "raw" ? (zh ? "[原始] " : "[Đời đầu] ") : (zh ? "[滤波] " : "[Lọc nhiễu] ");
+      showToast(topTag + topLabel + (cube.number != null ? cube.number : selId) + " (" + topRes.pointCount + (zh ? " 点)" : " điểm)"));
+      return;
+    }
 
     var mode;
     var toastLabel;
@@ -660,30 +819,37 @@
       );
       mode = useBottom ? "slide-bottom" : "slide-top";
       lastMKeyState = { selId: selId, frame: curFrame, mode: mode };
-      toastLabel = useBottom ? "[BOTTOM] Đã kéo sát bánh xe #" : "[TOP] Đã kéo sát nóc xe #";
+      toastLabel = useBottom
+        ? (zh ? "[底] 已贴齐车轮 #" : "[BOTTOM] Đã kéo sát bánh xe #")
+        : (zh ? "[顶] 已贴齐车顶 #" : "[TOP] Đã kéo sát nóc xe #");
     } else if (viewGroup === "FRONT") {
       mode = isFrontOrLeft ? "slide-left" : "slide-right";
-      toastLabel = isFrontOrLeft ? "[FRONT] Đã kéo sát mép Trái #" : "[FRONT] Đã kéo sát mép Phải #";
+      toastLabel = isFrontOrLeft
+        ? (zh ? "[前视图] 已贴齐左侧 #" : "[FRONT] Đã kéo sát mép Trái #")
+        : (zh ? "[前视图] 已贴齐右侧 #" : "[FRONT] Đã kéo sát mép Phải #");
     } else {
       mode = isFrontOrLeft ? "slide-front" : "slide-back";
-      toastLabel = isFrontOrLeft ? "[SIDE] Đã kéo sát Đầu xe #" : "[SIDE] Đã kéo sát Đuôi xe #";
+      toastLabel = isFrontOrLeft
+        ? (zh ? "[侧视图] 已贴齐车头 #" : "[SIDE] Đã kéo sát Đầu xe #")
+        : (zh ? "[侧视图] 已贴齐车尾 #" : "[SIDE] Đã kéo sát Đuôi xe #");
     }
 
-    var nbMode = getNbSnapMode();
     var modeTag = (viewGroup === "FRONT" && direction !== "vertical")
-      ? (nbMode === "raw" ? "[Đời đầu] " : "[Lọc nhiễu] ")
+      ? (nbMode === "raw" ? (zh ? "[原始] " : "[Đời đầu] ") : (zh ? "[滤波] " : "[Lọc nhiễu] "))
       : "";
     var res = computeFitLengthLocal(cube, pcPos.array, mode, { widthStrategy: nbMode });
     if (!res) {
-      showToast("Không đủ điểm ảnh trong vùng xe để kéo sát!", true);
+      showToast(zh ? "目标区域内点云数量不足，无法贴边！" : "Không đủ điểm ảnh trong vùng xe để kéo sát!", true);
       return;
     }
 
+    var prevSlideSnap = cloneCubeSnapshot(cube);
     var nextCube = Object.assign({}, cube, {
       position: res.position
     });
     li.updateCube(nextCube);
-    showToast(modeTag + toastLabel + (cube.number != null ? cube.number : selId) + " (" + res.pointCount + " điểm)");
+    pushSnapUndo([{ id: selId, frameNum: curFrame, prevCube: prevSlideSnap, afterPos: res.position, afterRot: cube.rotation }]);
+    showToast(modeTag + toastLabel + (cube.number != null ? cube.number : selId) + " (" + res.pointCount + (zh ? " 点)" : " điểm)"));
   }
 
   var NB_MODE_STORAGE_KEY = "fc_nb_snap_mode";
@@ -784,10 +950,16 @@
         ].join(";");
         track.appendChild(slider);
 
-        var items = [
-          { mode: "smart", title: "Ô tô · Lọc nhiễu", sub: "Bỏ qua gương & điểm lẻ" },
-          { mode: "raw", title: "Xe đạp · Đời đầu", sub: "Sát điểm ngoài cùng" }
-        ];
+        var zh = isZhUi();
+        var items = zh
+          ? [
+              { mode: "smart", title: "汽车 · 智能滤波", sub: "过滤后视镜与噪点" },
+              { mode: "raw", title: "自行车 · 原始边界", sub: "贴齐最外侧点" }
+            ]
+          : [
+              { mode: "smart", title: "Ô tô · Lọc nhiễu", sub: "Bỏ qua gương & điểm lẻ" },
+              { mode: "raw", title: "Xe đạp · Đời đầu", sub: "Sát điểm ngoài cùng" }
+            ];
         for (var i = 0; i < items.length; i++) {
           var item = items[i];
           var cell = document.createElement("div");
@@ -830,7 +1002,9 @@
         ].join(";");
 
         var kbdStyle = "display:inline-block;padding:1px 6px;border-radius:5px;background:rgba(148,163,184,0.16);border:1px solid rgba(148,163,184,0.28);color:#e2e8f0;font-size:10px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;";
-        footer.innerHTML = '<span>Chế độ N / B</span><span>·</span><span style="' + kbdStyle + '">Shift</span><span>+</span><span style="' + kbdStyle + '">`</span><span>để chuyển</span>';
+        footer.innerHTML = zh
+          ? ('<span>N / B 贴边模式</span><span>·</span><span style="' + kbdStyle + '">Shift</span><span>+</span><span style="' + kbdStyle + '">`</span><span>切换</span>')
+          : ('<span>Chế độ N / B</span><span>·</span><span style="' + kbdStyle + '">Shift</span><span>+</span><span style="' + kbdStyle + '">`</span><span>để chuyển</span>');
 
         popup.appendChild(track);
         popup.appendChild(footer);
@@ -871,19 +1045,1189 @@
     return next;
   }
 
+  // ===== Shift + Tab: Auto-create frames with Ego-Pose compensation & square lock =====
+  var AUTO_FRAMES_PREFS_KEY = "fc_auto_frames_prefs_v1";
+  var lastAutoCreatedBatch = null;
+  var pendingGroundSnapMap = {}; // { [frameNum]: [{ id, expectedPos, createdAt }] }
+  var groundSnapWatcherTimer = null;
+  var groundSnapLastFrame = null;
+  var groundSnapLastPcSig = "";
+
+  function getPointCloudSignature(li) {
+    try {
+      var geom = li && li.pointCloudData && li.pointCloudData.geometry;
+      var posAttr = geom && geom.attributes && geom.attributes.position;
+      if (!posAttr || !posAttr.array || posAttr.array.length < 6) return "";
+      var a = posAttr.array;
+      return String(geom.uuid || "") + ":" + String(posAttr.version || 0) + ":" + a.length + ":" +
+        Number(a[0]).toFixed(3) + "," + Number(a[1]).toFixed(3) + "," + Number(a[a.length - 1]).toFixed(3);
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function computeLidarGroundSnapLocal(cube, pointsArray) {
+    if (!cube || !cube.position || !cube.dimension || !pointsArray || pointsArray.length < 15) return null;
+    var cx = Number(cube.position.x), cy = Number(cube.position.y), cz = Number(cube.position.z);
+    var dx = Number(cube.dimension.x), dy = Number(cube.dimension.y), dz = Number(cube.dimension.z);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)) return null;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz) || dy <= 0.1) return null;
+
+    var rot = cube.rotation || { x: 0, y: 0, z: 0 };
+    var rx = Number(rot.x) || 0, ry = Number(rot.y) || 0, rz = Number(rot.z) || 0;
+    var cxr = Math.cos(rx), sxr = Math.sin(rx);
+    var cyr = Math.cos(ry), syr = Math.sin(ry);
+    var czr = Math.cos(rz), szr = Math.sin(rz);
+
+    var rxx = cyr * czr;
+    var rxy = cxr * szr + sxr * syr * czr;
+    var rxz = sxr * szr - cxr * syr * czr;
+    var uyx = -cyr * szr;
+    var uyy = cxr * czr - sxr * syr * szr;
+    var uyz = sxr * czr + cxr * syr * szr;
+    var fzx = syr;
+    var fzy = -sxr * cyr;
+    var fzz = cxr * cyr;
+
+    var halfW = (dx / 2) * 1.15 + 0.25;
+    var halfL = (dz / 2) * 1.08 + 0.25;
+    var minLocalY = -(dy / 2) - 0.38;
+    var maxLocalY = -(dy / 2) + 0.35;
+    var maxRadius = Math.hypot(halfW, Math.max(dy / 2, Math.abs(minLocalY), Math.abs(maxLocalY)), halfL) + 0.1;
+
+    var bandYs = [];
+    var len = pointsArray.length - (pointsArray.length % 3);
+    for (var i = 0; i < len; i += 3) {
+      var px = pointsArray[i] - cx;
+      if (px > maxRadius || px < -maxRadius) continue;
+      var py = pointsArray[i + 1] - cy;
+      if (py > maxRadius || py < -maxRadius) continue;
+      var pz = pointsArray[i + 2] - cz;
+      if (pz > maxRadius || pz < -maxRadius) continue;
+
+      var lx = px * rxx + py * rxy + pz * rxz;
+      if (lx > halfW || lx < -halfW) continue;
+      var lz = px * fzx + py * fzy + pz * fzz;
+      if (lz > halfL || lz < -halfL) continue;
+      var ly = px * uyx + py * uyy + pz * uyz;
+      if (ly < minLocalY || ly > maxLocalY) continue;
+      bandYs.push(ly);
+    }
+
+    var m = bandYs.length;
+    if (m < 5) return null;
+    bandYs.sort(function (a, b) { return a - b; });
+
+    var groundLy = null;
+    for (var k = 0; k < m - 2; k++) {
+      if ((bandYs[k + 2] - bandYs[k]) <= 0.05) {
+        groundLy = bandYs[k];
+        break;
+      }
+    }
+    if (groundLy === null) {
+      groundLy = bandYs[Math.min(m - 1, Math.floor(m * 0.1))];
+    }
+
+    var offsetY = groundLy + 0.005 + (dy / 2);
+    if (!Number.isFinite(offsetY) || Math.abs(offsetY) < 0.015 || Math.abs(offsetY) > 0.32) {
+      return null;
+    }
+
+    return {
+      position: {
+        x: cx + uyx * offsetY,
+        y: cy + uyy * offsetY,
+        z: cz + uyz * offsetY
+      },
+      offsetY: offsetY
+    };
+  }
+
+  function stopGroundSnapWatcherIfEmpty() {
+    var keys = Object.keys(pendingGroundSnapMap);
+    if (!keys.length && groundSnapWatcherTimer) {
+      clearInterval(groundSnapWatcherTimer);
+      groundSnapWatcherTimer = null;
+    }
+  }
+
+  function startGroundSnapWatcher() {
+    if (groundSnapWatcherTimer) return;
+    var liInit = window.lidarInstances;
+    groundSnapLastFrame = liInit && typeof liInit._currentFrame === "number" ? liInit._currentFrame : null;
+    groundSnapLastPcSig = getPointCloudSignature(liInit);
+
+    groundSnapWatcherTimer = setInterval(function () {
+      var now = Date.now();
+      var frameKeys = Object.keys(pendingGroundSnapMap);
+      if (!frameKeys.length) {
+        stopGroundSnapWatcherIfEmpty();
+        return;
+      }
+      // Expire stale pending entries older than 3 minutes
+      for (var ek = 0; ek < frameKeys.length; ek++) {
+        var fk = frameKeys[ek];
+        var arr = pendingGroundSnapMap[fk];
+        if (!Array.isArray(arr)) { delete pendingGroundSnapMap[fk]; continue; }
+        var kept = arr.filter(function (item) { return (now - item.createdAt) < 180000; });
+        if (kept.length) pendingGroundSnapMap[fk] = kept;
+        else delete pendingGroundSnapMap[fk];
+      }
+      if (!Object.keys(pendingGroundSnapMap).length) {
+        stopGroundSnapWatcherIfEmpty();
+        return;
+      }
+
+      var li = window.lidarInstances;
+      if (!li || !li.instancesTree || typeof li.updateCube !== "function") return;
+      var curF = typeof li._currentFrame === "number" ? li._currentFrame : null;
+      if (curF === null) return;
+
+      var curPcSig = getPointCloudSignature(li);
+      if (curF !== groundSnapLastFrame) {
+        // Wait until the point cloud actually switches to the new frame's geometry
+        if (!curPcSig || curPcSig === groundSnapLastPcSig) return;
+        groundSnapLastFrame = curF;
+        groundSnapLastPcSig = curPcSig;
+      } else {
+        groundSnapLastPcSig = curPcSig;
+      }
+
+      var pendingList = pendingGroundSnapMap[curF];
+      if (!pendingList || !pendingList.length) return;
+      var pcAttr = li.pointCloudData && li.pointCloudData.geometry && li.pointCloudData.geometry.attributes && li.pointCloudData.geometry.attributes.position;
+      if (!pcAttr || !pcAttr.array || pcAttr.array.length < 15) return;
+
+      // Consume immediately so each auto-created frame is snapped at most ONCE
+      delete pendingGroundSnapMap[curF];
+      stopGroundSnapWatcherIfEmpty();
+
+      var undoBatch = [];
+      var lastCm = 0;
+      for (var pi = 0; pi < pendingList.length; pi++) {
+        var item = pendingList[pi];
+        var cube = li.instancesTree[item.id] && li.instancesTree[item.id].cubes && li.instancesTree[item.id].cubes[curF];
+        if (!cube || cube.isEmpty || !cube.position) continue;
+        // Skip if user already manually moved this cube before we snapped it
+        if (item.expectedPos) {
+          var movedDist = Math.hypot(
+            (Number(cube.position.x) || 0) - item.expectedPos.x,
+            (Number(cube.position.y) || 0) - item.expectedPos.y,
+            (Number(cube.position.z) || 0) - item.expectedPos.z
+          );
+          if (movedDist > 0.03) continue;
+        }
+        var snapped = computeLidarGroundSnapLocal(cube, pcAttr.array);
+        if (!snapped) continue;
+
+        var prevSnap = cloneCubeSnapshot(cube);
+        var nextCube = Object.assign({}, cube, { position: snapped.position });
+        li.updateCube(nextCube);
+        undoBatch.push({
+          id: item.id,
+          frameNum: curF,
+          prevCube: prevSnap,
+          afterPos: snapped.position,
+          afterRot: cube.rotation
+        });
+        lastCm = Math.round(snapped.offsetY * 100);
+      }
+
+      if (undoBatch.length) {
+        if (typeof li.emitViewRefresh === "function") {
+          try { li.emitViewRefresh(); } catch (e) {}
+        }
+        pushSnapUndo(undoBatch);
+        var zh = isZhUi();
+        var sign = lastCm > 0 ? "+" : "";
+        showToast(
+          zh
+            ? ("已自动贴齐地面 · 第 " + (curF + 1) + " 帧 (" + sign + lastCm + "cm)")
+            : ("Tự hạ đáy bám đất LiDAR · Frame " + (curF + 1) + " (" + sign + lastCm + "cm)")
+        );
+      }
+    }, 120);
+  }
+
+  function loadAutoFramesPrefs() {
+    try {
+      var raw = window.localStorage && window.localStorage.getItem(AUTO_FRAMES_PREFS_KEY);
+      if (raw) {
+        var p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          return {
+            count: Math.max(1, Math.floor(Number(p.count) || 5)),
+            direction: p.direction === -1 ? -1 : 1,
+            keepSquare: p.keepSquare !== false,
+            overwriteExisting: Boolean(p.overwriteExisting),
+            autoGroundSnap: p.autoGroundSnap !== false
+          };
+        }
+      }
+    } catch (e) {}
+    return { count: 5, direction: 1, keepSquare: true, overwriteExisting: false, autoGroundSnap: true };
+  }
+
+  function saveAutoFramesPrefs(prefs) {
+    try {
+      if (window.localStorage) window.localStorage.setItem(AUTO_FRAMES_PREFS_KEY, JSON.stringify(prefs));
+    } catch (e) {}
+  }
+
+  function isCubeParkedLabelLocal(cube) {
+    if (!cube) return false;
+    try {
+      var lblStr = typeof cube.labels === "string"
+        ? cube.labels.toLowerCase()
+        : JSON.stringify(cube.labels || {}).toLowerCase();
+      if (lblStr.indexOf("moving") !== -1 || lblStr.indexOf("运动") !== -1) return false;
+      return lblStr.indexOf("parked") !== -1 || lblStr.indexOf("static") !== -1 || lblStr.indexOf("静止") !== -1;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function medianNumberLocal(arr) {
+    if (!arr || !arr.length) return 0;
+    var sorted = arr.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function composeEgoTransformsLocal(tf1, tf2) {
+    var dYaw = wrapAnglePiLocal(tf1.dYaw + tf2.dYaw);
+    var c = Math.cos(dYaw);
+    var s = Math.sin(dYaw);
+    return {
+      dYaw: dYaw,
+      cos: c,
+      sin: s,
+      tx: tf1.tx * tf2.cos + tf1.tz * tf2.sin + tf2.tx,
+      ty: tf1.ty + tf2.ty,
+      tz: -tf1.tx * tf2.sin + tf1.tz * tf2.cos + tf2.tz,
+      anchorCount: Math.min(tf1.anchorCount || 0, tf2.anchorCount || 0)
+    };
+  }
+
+  function estimateEgoStep2DLocal(instancesTree, fromFrame, toFrame, excludeId) {
+    if (!instancesTree || typeof instancesTree !== "object") return null;
+    if (fromFrame === toFrame) {
+      return { dYaw: 0, cos: 1, sin: 0, tx: 0, ty: 0, tz: 0, anchorCount: 0 };
+    }
+    var frameSpan = Math.max(1, Math.abs(toFrame - fromFrame));
+    var pairs = [];
+    var ids = Object.keys(instancesTree);
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      if (excludeId != null && String(id) === String(excludeId)) continue;
+      var entry = instancesTree[id];
+      if (!entry || !entry.cubes) continue;
+      var c0 = entry.cubes[fromFrame];
+      var c1 = entry.cubes[toFrame];
+      if (!c0 || !c1 || c0.isEmpty || c1.isEmpty || !c0.position || !c1.position) continue;
+      if (!isCubeParkedLabelLocal(c0) || !isCubeParkedLabelLocal(c1)) continue;
+      if (c0.dimension && c1.dimension) {
+        var ddx = Math.abs((Number(c1.dimension.x) || 0) - (Number(c0.dimension.x) || 0));
+        var ddz = Math.abs((Number(c1.dimension.z) || 0) - (Number(c0.dimension.z) || 0));
+        if (ddx > 0.5 || ddz > 0.5) continue;
+      }
+      var hasRot = Boolean(c0.rotation && c1.rotation &&
+        Number.isFinite(Number(c0.rotation.y)) && Number.isFinite(Number(c1.rotation.y)));
+      var dRotY = hasRot ? wrapAnglePiLocal(Number(c1.rotation.y) - Number(c0.rotation.y)) : null;
+      pairs.push({
+        x0: Number(c0.position.x) || 0, y0: Number(c0.position.y) || 0, z0: Number(c0.position.z) || 0,
+        x1: Number(c1.position.x) || 0, y1: Number(c1.position.y) || 0, z1: Number(c1.position.z) || 0,
+        dRotY: dRotY
+      });
+    }
+    if (pairs.length < 2) return null;
+
+    function solveRigid(subset) {
+      var n = subset.length;
+      var mx0 = 0, mz0 = 0, mx1 = 0, mz1 = 0;
+      var dys = [];
+      for (var k = 0; k < n; k++) {
+        mx0 += subset[k].x0; mz0 += subset[k].z0;
+        mx1 += subset[k].x1; mz1 += subset[k].z1;
+        dys.push(subset[k].y1 - subset[k].y0);
+      }
+      mx0 /= n; mz0 /= n; mx1 /= n; mz1 /= n;
+      var numS = 0, denC = 0;
+      for (var k2 = 0; k2 < n; k2++) {
+        var ux = subset[k2].x0 - mx0, uz = subset[k2].z0 - mz0;
+        var vx = subset[k2].x1 - mx1, vz = subset[k2].z1 - mz1;
+        denC += (ux * vx + uz * vz);
+        numS += (uz * vx - ux * vz);
+      }
+      if (Math.hypot(numS, denC) < 1e-4) return null;
+      var dYaw = Math.atan2(numS, denC);
+      var c = Math.cos(dYaw), s = Math.sin(dYaw);
+      var rawTy = medianNumberLocal(dys);
+      var maxTy = frameSpan * 0.03;
+      var ty = Math.max(-maxTy, Math.min(maxTy, rawTy));
+      return {
+        dYaw: dYaw, cos: c, sin: s,
+        tx: mx1 - (mx0 * c + mz0 * s),
+        ty: ty,
+        tz: mz1 - (-mx0 * s + mz0 * c)
+      };
+    }
+
+    function solveTranslationWithYaw(subset, fixedYaw) {
+      var n = subset.length;
+      var c = Math.cos(fixedYaw), s = Math.sin(fixedYaw);
+      var txSum = 0, tzSum = 0;
+      var dys = [];
+      for (var k = 0; k < n; k++) {
+        txSum += subset[k].x1 - (subset[k].x0 * c + subset[k].z0 * s);
+        tzSum += subset[k].z1 - (-subset[k].x0 * s + subset[k].z0 * c);
+        dys.push(subset[k].y1 - subset[k].y0);
+      }
+      var rawTy = medianNumberLocal(dys);
+      var maxTy = frameSpan * 0.03;
+      var ty = Math.max(-maxTy, Math.min(maxTy, rawTy));
+      return { dYaw: fixedYaw, cos: c, sin: s, tx: txSum / n, ty: ty, tz: tzSum / n };
+    }
+
+    function evalTransform(tf, subset) {
+      var errSum = 0;
+      var maxErr = 0;
+      for (var q = 0; q < subset.length; q++) {
+        var ip = subset[q];
+        var rxp = ip.x0 * tf.cos + ip.z0 * tf.sin + tf.tx;
+        var rzp = -ip.x0 * tf.sin + ip.z0 * tf.cos + tf.tz;
+        var err = Math.hypot(rxp - ip.x1, rzp - ip.z1);
+        errSum += err;
+        if (err > maxErr) maxErr = err;
+      }
+      return { meanErr: errSum / subset.length, maxErr: maxErr };
+    }
+
+    var inlierThresh = 0.25;
+    var bestInliers = null;
+    var bestErrSum = Infinity;
+    var tested = 0;
+    var maxTests = 80;
+
+    for (var a = 0; a < pairs.length && tested < maxTests; a++) {
+      for (var b = a + 1; b < pairs.length && tested < maxTests; b++) {
+        var baseDist = Math.hypot(pairs[a].x0 - pairs[b].x0, pairs[a].z0 - pairs[b].z0);
+        if (baseDist < 3.0) continue;
+        tested++;
+        var cand = solveRigid([pairs[a], pairs[b]]);
+        if (!cand) continue;
+        if (Math.abs(cand.dYaw) > frameSpan * 0.35) continue;
+
+        var inls = [];
+        var eSum = 0;
+        for (var p = 0; p < pairs.length; p++) {
+          var pr = pairs[p];
+          var px = pr.x0 * cand.cos + pr.z0 * cand.sin + cand.tx;
+          var pz = -pr.x0 * cand.sin + pr.z0 * cand.cos + cand.tz;
+          var pe = Math.hypot(px - pr.x1, pz - pr.z1);
+          if (pe <= inlierThresh) {
+            inls.push(pr);
+            eSum += pe;
+          }
+        }
+        if (inls.length >= 2) {
+          if (!bestInliers || inls.length > bestInliers.length || (inls.length === bestInliers.length && eSum < bestErrSum)) {
+            bestInliers = inls;
+            bestErrSum = eSum;
+          }
+        }
+      }
+    }
+
+    if (!bestInliers || bestInliers.length < 2) return null;
+    if (bestInliers.length === 2) {
+      var d2 = Math.hypot(bestInliers[0].x0 - bestInliers[1].x0, bestInliers[0].z0 - bestInliers[1].z0);
+      if (d2 < 4.5) return null;
+    }
+
+    var refined = solveRigid(bestInliers);
+    if (!refined) return null;
+    if (Math.abs(refined.dYaw) > frameSpan * 0.35) return null;
+
+    var stats = evalTransform(refined, bestInliers);
+    if (stats.meanErr > 0.18 || stats.maxErr > 0.30) return null;
+
+    var rotDeltas = [];
+    for (var r = 0; r < bestInliers.length; r++) {
+      if (bestInliers[r].dRotY !== null) rotDeltas.push(bestInliers[r].dRotY);
+    }
+    if (rotDeltas.length >= 2) {
+      var medRotY = medianNumberLocal(rotDeltas);
+      var yawGap = Math.abs(wrapAnglePiLocal(refined.dYaw - medRotY));
+      if (yawGap > 0.08) {
+        var constrained = solveTranslationWithYaw(bestInliers, medRotY);
+        var cStats = evalTransform(constrained, bestInliers);
+        if (cStats.meanErr <= 0.20 && cStats.maxErr <= 0.32 && Math.abs(constrained.dYaw) <= frameSpan * 0.35) {
+          refined = constrained;
+        } else if (bestInliers.length === 2 || yawGap > 0.14) {
+          return null;
+        }
+      }
+    }
+
+    refined.anchorCount = bestInliers.length;
+    refined.inliers = bestInliers;
+    refined.heightPlane = fitHeightPlaneLocal(bestInliers);
+    return refined;
+  }
+
+  function solve3x3Local(A, b) {
+    var M = [
+      [A[0][0], A[0][1], A[0][2], b[0]],
+      [A[1][0], A[1][1], A[1][2], b[1]],
+      [A[2][0], A[2][1], A[2][2], b[2]]
+    ];
+    for (var col = 0; col < 3; col++) {
+      var piv = col;
+      for (var r = col + 1; r < 3; r++) {
+        if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+      }
+      if (Math.abs(M[piv][col]) < 1e-8) return null;
+      if (piv !== col) {
+        var tmp = M[col]; M[col] = M[piv]; M[piv] = tmp;
+      }
+      var div = M[col][col];
+      for (var c = col; c < 4; c++) M[col][c] /= div;
+      for (var r2 = 0; r2 < 3; r2++) {
+        if (r2 === col) continue;
+        var f = M[r2][col];
+        for (var c2 = col; c2 < 4; c2++) M[r2][c2] -= f * M[col][c2];
+      }
+    }
+    return [M[0][3], M[1][3], M[2][3]];
+  }
+
+  function fitHeightPlaneLocal(inliers) {
+    if (!Array.isArray(inliers) || inliers.length < 4) return null;
+
+    function fitSubset(sub) {
+      var n = sub.length;
+      if (n < 4) return null;
+      var mx = 0, mz = 0;
+      for (var i = 0; i < n; i++) { mx += sub[i].x0; mz += sub[i].z0; }
+      mx /= n; mz /= n;
+
+      var sxx = 0, sxz = 0, szz = 0, sxy = 0, szy = 0, sy = 0;
+      for (var j = 0; j < n; j++) {
+        var ux = sub[j].x0 - mx;
+        var uz = sub[j].z0 - mz;
+        var dy = sub[j].y1 - sub[j].y0;
+        sxx += ux * ux;
+        sxz += ux * uz;
+        szz += uz * uz;
+        sxy += ux * dy;
+        szy += uz * dy;
+        sy += dy;
+      }
+      if (sxx < 4.0 || szz < 4.0) return null;
+      var sol = solve3x3Local(
+        [[sxx, sxz, 0], [sxz, szz, 0], [0, 0, n]],
+        [sxy, szy, sy]
+      );
+      if (!sol) return null;
+      var a = sol[0], b = sol[1], c = sol[2];
+      if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) return null;
+      if (Math.abs(a) > 0.08 || Math.abs(b) > 0.08 || Math.abs(c) > 0.6) return null;
+      return { a: a, b: b, c: c, mx: mx, mz: mz };
+    }
+
+    var plane = fitSubset(inliers);
+    if (!plane) return null;
+
+    var clean = [];
+    for (var i = 0; i < inliers.length; i++) {
+      var ip = inliers[i];
+      var pred = plane.a * (ip.x0 - plane.mx) + plane.b * (ip.z0 - plane.mz) + plane.c;
+      if (Math.abs((ip.y1 - ip.y0) - pred) <= 0.14) clean.push(ip);
+    }
+    if (clean.length < 4) return null;
+    var refined = fitSubset(clean);
+    if (!refined) return null;
+
+    var errSum = 0;
+    for (var k = 0; k < clean.length; k++) {
+      var cp = clean[k];
+      var pr = refined.a * (cp.x0 - refined.mx) + refined.b * (cp.z0 - refined.mz) + refined.c;
+      errSum += Math.abs((cp.y1 - cp.y0) - pr);
+    }
+    if ((errSum / clean.length) > 0.08) return null;
+    return refined;
+  }
+
+  function estimateLocalHeightDeltaLocal(pos, tf, frameSpan) {
+    if (!tf) return 0;
+    if (tf.heightPlane) {
+      var hp = tf.heightPlane;
+      var dyPlane = hp.a * (pos.x - hp.mx) + hp.b * (pos.z - hp.mz) + hp.c;
+      var maxPlaneDy = Math.max(0.45, Math.max(1, frameSpan || 1) * 0.12);
+      return Math.max(-maxPlaneDy, Math.min(maxPlaneDy, dyPlane));
+    }
+    if (!Array.isArray(tf.inliers) || !tf.inliers.length) return 0;
+    var nearbyDys = [];
+    for (var i = 0; i < tf.inliers.length; i++) {
+      var ip = tf.inliers[i];
+      var dist = Math.hypot(ip.x0 - pos.x, ip.z0 - pos.z);
+      if (dist <= 20) nearbyDys.push(ip.y1 - ip.y0);
+    }
+    if (!nearbyDys.length) return 0;
+    var medDy = medianNumberLocal(nearbyDys);
+    var cap = Math.max(1, frameSpan || 1) * 0.04;
+    return Math.max(-cap, Math.min(cap, medDy));
+  }
+
+  function applyEgoStepPosLocal(pos, tf, frameSpan) {
+    var dy = (tf && Array.isArray(tf.inliers)) ? estimateLocalHeightDeltaLocal(pos, tf, frameSpan) : (tf ? (tf.ty || 0) : 0);
+    return {
+      x: pos.x * tf.cos + pos.z * tf.sin + tf.tx,
+      y: pos.y + dy,
+      z: -pos.x * tf.sin + pos.z * tf.cos + tf.tz
+    };
+  }
+
+  function wrapAnglePiLocal(a) {
+    var r = a;
+    while (r > Math.PI) r -= 2 * Math.PI;
+    while (r < -Math.PI) r += 2 * Math.PI;
+    return r;
+  }
+
+  function computeAutoCreatedFramesLocal(instancesTree, targetId, curFrame, opts) {
+    var count = Math.max(1, Math.floor(Number(opts.count) || 1));
+    var dir = opts.direction === -1 ? -1 : 1;
+    var totalFrames = Math.max(1, Math.floor(Number(opts.totalFrames) || 20));
+    var keepSquare = opts.keepSquare !== false;
+    var overwriteExisting = Boolean(opts.overwriteExisting);
+
+    var entry = instancesTree && instancesTree[targetId];
+    var cubesMap = entry && entry.cubes;
+    var curCube = cubesMap && cubesMap[curFrame];
+    if (!curCube || curCube.isEmpty || !curCube.position || !curCube.dimension) return [];
+
+    var existingFrames = Object.keys(cubesMap)
+      .map(Number)
+      .filter(function (f) { return Number.isFinite(f) && f !== curFrame && cubesMap[f] && !cubesMap[f].isEmpty && cubesMap[f].position; })
+      .sort(function (a, b) { return Math.abs(a - curFrame) - Math.abs(b - curFrame); });
+
+    var trailingRefs = existingFrames.filter(function (f) { return (curFrame - f) * dir > 0 && Math.abs(curFrame - f) <= 6; });
+    var refCandidates = trailingRefs.length ? trailingRefs : existingFrames.slice(0, 3);
+
+    var curPos = { x: Number(curCube.position.x) || 0, y: Number(curCube.position.y) || 0, z: Number(curCube.position.z) || 0 };
+    var curRot = curCube.rotation || { x: 0, y: 0, z: 0 };
+    var baseRx = Number(curRot.x) || 0;
+    var baseRy = Number(curRot.y) || 0;
+    var baseRz = Number(curRot.z) || 0;
+    var baseDim = { x: Number(curCube.dimension.x) || 0, y: Number(curCube.dimension.y) || 0, z: Number(curCube.dimension.z) || 0 };
+
+    var isTargetParked = isCubeParkedLabelLocal(curCube);
+    var velWorld = { x: 0, y: 0, z: 0 };
+    var fallbackStep = { x: 0, y: 0, z: 0 };
+    var fallbackDyaw = 0;
+    var objDyawWorld = 0;
+
+    if (refCandidates.length > 0) {
+      var fbVx = [], fbVz = [], fbDyaw = [];
+      var egoVx = [], egoVz = [], egoDyaw = [];
+
+      for (var ri = 0; ri < refCandidates.length; ri++) {
+        var rf = refCandidates[ri];
+        var refCube = cubesMap[rf];
+        var df = curFrame - rf;
+        if (!df) continue;
+        var refPos = { x: Number(refCube.position.x) || 0, y: Number(refCube.position.y) || 0, z: Number(refCube.position.z) || 0 };
+        var refRy = Number((refCube.rotation && refCube.rotation.y) || 0);
+
+        fbVx.push(((curPos.x - refPos.x) / df) * dir);
+        fbVz.push(((curPos.z - refPos.z) / df) * dir);
+        fbDyaw.push((wrapAnglePiLocal(baseRy - refRy) / df) * dir);
+
+        var egoRefToCur = estimateEgoStep2DLocal(instancesTree, rf, curFrame, targetId);
+        if (egoRefToCur) {
+          var refInCur = applyEgoStepPosLocal(refPos, egoRefToCur);
+          egoVx.push(((curPos.x - refInCur.x) / df) * dir);
+          egoVz.push(((curPos.z - refInCur.z) / df) * dir);
+          egoDyaw.push((wrapAnglePiLocal(baseRy - (refRy + egoRefToCur.dYaw)) / df) * dir);
+        }
+      }
+
+      if (fbVx.length) {
+        fallbackStep = { x: medianNumberLocal(fbVx), y: 0, z: medianNumberLocal(fbVz) };
+        fallbackDyaw = Math.max(-0.15, Math.min(0.15, medianNumberLocal(fbDyaw)));
+      }
+
+      if (egoVx.length) {
+        velWorld = { x: medianNumberLocal(egoVx), y: 0, z: medianNumberLocal(egoVz) };
+        objDyawWorld = Math.max(-0.15, Math.min(0.15, medianNumberLocal(egoDyaw)));
+        if (isTargetParked || Math.hypot(velWorld.x, velWorld.z) < 0.15) {
+          velWorld = { x: 0, y: 0, z: 0 };
+          objDyawWorld = 0;
+        }
+      }
+    }
+
+    var results = [];
+    var lastCumulativeEgo = { dYaw: 0, cos: 1, sin: 0, tx: 0, ty: 0, tz: 0, anchorCount: 99 };
+    var lastEgoFrame = curFrame;
+    var lastPos = { x: curPos.x, y: curPos.y, z: curPos.z };
+    var lastRy = baseRy;
+
+    for (var step = 1; step <= count; step++) {
+      var nextF = curFrame + step * dir;
+      if (nextF < 0 || nextF >= totalFrames) break;
+
+      var egoFromCur = estimateEgoStep2DLocal(instancesTree, curFrame, nextF, targetId);
+      if (!egoFromCur && lastCumulativeEgo) {
+        var bridge = estimateEgoStep2DLocal(instancesTree, lastEgoFrame, nextF, targetId);
+        if (bridge) {
+          egoFromCur = composeEgoTransformsLocal(lastCumulativeEgo, bridge);
+        }
+      }
+
+      var pos;
+      var ry;
+      if (egoFromCur) {
+        var posInCur = {
+          x: curPos.x + step * velWorld.x,
+          y: curPos.y,
+          z: curPos.z + step * velWorld.z
+        };
+        pos = applyEgoStepPosLocal(posInCur, egoFromCur, step);
+        ry = baseRy + egoFromCur.dYaw + (keepSquare ? 0 : step * objDyawWorld);
+        lastCumulativeEgo = egoFromCur;
+        lastEgoFrame = nextF;
+      } else {
+        pos = { x: lastPos.x + fallbackStep.x, y: lastPos.y, z: lastPos.z + fallbackStep.z };
+        ry = lastRy + (keepSquare ? 0 : fallbackDyaw);
+      }
+
+      lastPos = pos;
+      lastRy = ry;
+
+      var hasExisting = Boolean(cubesMap[nextF] && !cubesMap[nextF].isEmpty);
+      if (hasExisting && !overwriteExisting) continue;
+
+      results.push({
+        frameNum: nextF,
+        position: { x: pos.x, y: pos.y, z: pos.z },
+        rotation: { x: baseRx, y: ry, z: baseRz },
+        dimension: { x: baseDim.x, y: baseDim.y, z: baseDim.z },
+        usedEgoPose: Boolean(egoFromCur)
+      });
+    }
+    return results;
+  }
+
+  var autoFramesModalSyncTimer = null;
+
+  function closeAutoFramesPopup() {
+    if (autoFramesModalSyncTimer) {
+      clearInterval(autoFramesModalSyncTimer);
+      autoFramesModalSyncTimer = null;
+    }
+    var old = document.getElementById("__fc_autofill_frames_modal__");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+  }
+
+  function executeAutoCreateFrames(prefs) {
+    var li = window.lidarInstances;
+    var zh = isZhUi();
+    if (!li || !li.instancesTree || typeof li.putCube !== "function") {
+      showToast(zh ? "未找到 lidarInstances.putCube！" : "Không tìm thấy lidarInstances.putCube!", true);
+      return;
+    }
+    var store = findReduxStore();
+    var lidarState = store && store.getState ? store.getState().lidar : null;
+    var selId = lidarState && lidarState.selectedCube;
+    if (!selId) {
+      showToast(zh ? "请先选择一个目标！" : "Hãy chọn 1 xe trước!", true);
+      return;
+    }
+    var curFrame = typeof li._currentFrame === "number" ? li._currentFrame : 0;
+    var totalFrames = typeof li._frameLength === "number" && li._frameLength > 0 ? li._frameLength : 20;
+    var cubesMap = li.instancesTree[selId] && li.instancesTree[selId].cubes;
+    var curCube = cubesMap && cubesMap[curFrame];
+    if (!curCube || curCube.isEmpty) {
+      showToast(zh ? "当前帧中选中的目标没有框！" : "Xe đang chọn chưa có khung ở frame hiện tại!", true);
+      return;
+    }
+
+    var targetList = Array.isArray(prefs.targetFrames) && prefs.targetFrames.length
+      ? prefs.targetFrames.slice().filter(function (f) { return Number.isFinite(f) && f >= 0 && f < totalFrames && f !== curFrame; })
+      : null;
+
+    var preds = [];
+    if (targetList && targetList.length) {
+      var targetSet = {};
+      var maxFwd = 0, maxBwd = 0;
+      for (var ti = 0; ti < targetList.length; ti++) {
+        var tf = targetList[ti];
+        targetSet[tf] = true;
+        if (tf > curFrame && (tf - curFrame) > maxFwd) maxFwd = tf - curFrame;
+        if (tf < curFrame && (curFrame - tf) > maxBwd) maxBwd = curFrame - tf;
+      }
+      if (maxFwd > 0) {
+        var fwdPreds = computeAutoCreatedFramesLocal(li.instancesTree, selId, curFrame, {
+          count: maxFwd,
+          direction: 1,
+          totalFrames: totalFrames,
+          keepSquare: prefs.keepSquare,
+          overwriteExisting: true
+        });
+        for (var fi = 0; fi < fwdPreds.length; fi++) {
+          if (targetSet[fwdPreds[fi].frameNum]) preds.push(fwdPreds[fi]);
+        }
+      }
+      if (maxBwd > 0) {
+        var bwdPreds = computeAutoCreatedFramesLocal(li.instancesTree, selId, curFrame, {
+          count: maxBwd,
+          direction: -1,
+          totalFrames: totalFrames,
+          keepSquare: prefs.keepSquare,
+          overwriteExisting: true
+        });
+        for (var bi = 0; bi < bwdPreds.length; bi++) {
+          if (targetSet[bwdPreds[bi].frameNum]) preds.push(bwdPreds[bi]);
+        }
+      }
+      preds.sort(function (a, b) { return a.frameNum - b.frameNum; });
+    } else {
+      preds = computeAutoCreatedFramesLocal(li.instancesTree, selId, curFrame, {
+        count: prefs.count,
+        direction: prefs.direction,
+        totalFrames: totalFrames,
+        keepSquare: prefs.keepSquare,
+        overwriteExisting: prefs.overwriteExisting
+      });
+    }
+
+    if (!preds.length) {
+      showToast(zh ? "没有可生成的空帧（可勾选“覆盖已有帧”）" : "Không có frame trống nào để tạo (bật 'Ghi đè frame đã có' nếu cần)!", true);
+      return;
+    }
+
+    var batchUndo = [];
+    var undoEntries = [];
+    var egoUsedCount = 0;
+    for (var i = 0; i < preds.length; i++) {
+      var pr = preds[i];
+      if (pr.usedEgoPose) egoUsedCount++;
+      var prevExisting = cubesMap[pr.frameNum] ? cloneCubeSnapshot(cubesMap[pr.frameNum]) : null;
+      batchUndo.push({ id: selId, frameNum: pr.frameNum, prev: prevExisting });
+      undoEntries.push({ id: selId, frameNum: pr.frameNum, prevCube: prevExisting, afterPos: pr.position, afterRot: pr.rotation });
+
+      var q = (pr.rotation.x === 0 && pr.rotation.z === 0)
+        ? { x: 0, y: 0, z: Math.sin(pr.rotation.y / 2), w: Math.cos(pr.rotation.y / 2) }
+        : eulerXYZToQuaternion(pr.rotation.x, pr.rotation.y, pr.rotation.z);
+
+      var newCube = {
+        id: curCube.id,
+        number: curCube.number,
+        category: curCube.category,
+        frameNum: pr.frameNum,
+        position: pr.position,
+        rotation: pr.rotation,
+        quaternion: q,
+        dimension: pr.dimension,
+        labels: curCube.labels,
+        isEmpty: false,
+        interpolated: false,
+        annotatedBy: "human",
+        use_adjust_img_position: 0
+      };
+      li.putCube(newCube);
+    }
+
+    if (typeof li.emitViewRefresh === "function") {
+      try { li.emitViewRefresh(); } catch (e) {}
+    }
+
+    lastAutoCreatedBatch = batchUndo;
+    if (undoEntries.length) pushSnapUndo(undoEntries);
+
+    if (prefs.autoGroundSnap !== false) {
+      var queuedAt = Date.now();
+      for (var qi = 0; qi < preds.length; qi++) {
+        var qpr = preds[qi];
+        if (!pendingGroundSnapMap[qpr.frameNum]) pendingGroundSnapMap[qpr.frameNum] = [];
+        pendingGroundSnapMap[qpr.frameNum] = pendingGroundSnapMap[qpr.frameNum].filter(function (x) {
+          return String(x.id) !== String(selId);
+        });
+        pendingGroundSnapMap[qpr.frameNum].push({
+          id: selId,
+          expectedPos: { x: qpr.position.x, y: qpr.position.y, z: qpr.position.z },
+          createdAt: queuedAt
+        });
+      }
+      startGroundSnapWatcher();
+    }
+
+    var fStart = preds[0].frameNum + 1;
+    var fEnd = preds[preds.length - 1].frameNum + 1;
+    var egoTag = egoUsedCount > 0 ? (zh ? " · Ego校准" : " · Bù góc Ego") : "";
+    var sqTag = prefs.keepSquare ? (zh ? " · 锁方框" : " · Giữ vuông") : "";
+    var gndTag = prefs.autoGroundSnap !== false ? (zh ? " · 切帧贴地" : " · Tự bám đất") : "";
+    showToast(
+      zh
+        ? ("已自动生成 " + preds.length + " 帧 (第 " + fStart + " → " + fEnd + " 帧)" + egoTag + sqTag + gndTag)
+        : ("Đã tự tạo " + preds.length + " frame (Frame " + fStart + " → " + fEnd + ")" + egoTag + sqTag + gndTag)
+    );
+  }
+
+  function undoLastAutoCreatedBatch() {
+    var li = window.lidarInstances;
+    var zh = isZhUi();
+    if (!li || !lastAutoCreatedBatch || !lastAutoCreatedBatch.length) return;
+    var restored = 0;
+    for (var i = 0; i < lastAutoCreatedBatch.length; i++) {
+      var item = lastAutoCreatedBatch[i];
+      if (pendingGroundSnapMap[item.frameNum]) {
+        pendingGroundSnapMap[item.frameNum] = pendingGroundSnapMap[item.frameNum].filter(function (x) {
+          return String(x.id) !== String(item.id);
+        });
+        if (!pendingGroundSnapMap[item.frameNum].length) delete pendingGroundSnapMap[item.frameNum];
+      }
+      try {
+        if (item.prev) {
+          li.putCube(item.prev);
+        } else if (typeof li.deleteCube === "function") {
+          li.deleteCube(item.id, item.frameNum);
+        }
+        restored++;
+      } catch (e) {}
+    }
+    stopGroundSnapWatcherIfEmpty();
+    if (typeof li.emitViewRefresh === "function") {
+      try { li.emitViewRefresh(); } catch (e) {}
+    }
+    lastAutoCreatedBatch = null;
+    showToast(zh ? ("已撤销刚生成的 " + restored + " 帧") : ("Đã hoàn tác " + restored + " frame vừa tạo"));
+  }
+
+  function toggleAutoFramesPopup() {
+    if (document.getElementById("__fc_autofill_frames_modal__")) {
+      closeAutoFramesPopup();
+      return;
+    }
+    var li = window.lidarInstances;
+    var zh = isZhUi();
+    if (!li || !li.instancesTree) return;
+    var store = findReduxStore();
+    var lidarState = store && store.getState ? store.getState().lidar : null;
+    var selId = lidarState && lidarState.selectedCube;
+    if (!selId) {
+      showToast(zh ? "请先选择一个目标后再按 Shift + Tab！" : "Hãy chọn 1 xe trước khi bấm Shift + Tab!", true);
+      return;
+    }
+    var curFrame = typeof li._currentFrame === "number" ? li._currentFrame : 0;
+    var totalFrames = typeof li._frameLength === "number" && li._frameLength > 0 ? li._frameLength : 20;
+    var cubesMap = li.instancesTree[selId] && li.instancesTree[selId].cubes;
+    var curCube = cubesMap && cubesMap[curFrame];
+    if (!curCube || curCube.isEmpty) {
+      showToast(zh ? "当前帧中选中的目标没有框！" : "Xe đang chọn chưa có khung ở frame hiện tại!", true);
+      return;
+    }
+
+    var prefs = loadAutoFramesPrefs();
+
+    var modal = document.createElement("div");
+    modal.id = "__fc_autofill_frames_modal__";
+    modal.tabIndex = -1;
+    modal.style.cssText = [
+      "position:fixed",
+      "top:50%",
+      "left:50%",
+      "transform:translate(-50%, -50%)",
+      "z-index:2147483647",
+      "width:440px",
+      "max-width:calc(100vw - 28px)",
+      "padding:14px 16px",
+      "border-radius:14px",
+      "background:rgba(15,23,42,0.96)",
+      "backdrop-filter:blur(14px)",
+      "-webkit-backdrop-filter:blur(14px)",
+      "border:1px solid rgba(56,189,248,0.42)",
+      "box-shadow:0 18px 42px rgba(0,0,0,0.58)",
+      "color:#f8fafc",
+      "outline:none",
+      "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif",
+      "font-size:12.5px"
+    ].join(";");
+
+    var displayId = curCube.number != null ? curCube.number : selId;
+    var titleTxt = zh ? ("自动生成后续帧 · ID #" + displayId) : ("Tự tạo khung hàng loạt · ID #" + displayId);
+    var subTxt = zh
+      ? ("当前第 " + (curFrame + 1) + " / " + totalFrames + " 帧 · 点击下方帧号选择（Shift+点击选区间）")
+      : ("Đang ở Frame " + (curFrame + 1) + " / " + totalFrames + " · Click ô frame để chọn (Shift+Click chọn dải)");
+
+    var existingSet = {};
+    for (var ef = 0; ef < totalFrames; ef++) {
+      if (cubesMap[ef] && !cubesMap[ef].isEmpty) existingSet[ef] = true;
+    }
+
+    var timelineCellsHtml = "";
+    for (var tfIdx = 0; tfIdx < totalFrames; tfIdx++) {
+      timelineCellsHtml += '<button type="button" class="__fc_af_cell__" data-frame="' + tfIdx + '" style="height:28px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;transition:all 120ms ease;padding:0;display:grid;place-items:center;">' + (tfIdx + 1) + "</button>";
+    }
+
+    modal.innerHTML = [
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">',
+      '  <div>',
+      '    <div id="__fc_af_title__" style="font-size:13.5px;font-weight:700;color:#38bdf8;">' + titleTxt + '</div>',
+      '    <div id="__fc_af_sub__" style="font-size:11px;color:#94a3b8;margin-top:2px;">' + subTxt + '</div>',
+      '  </div>',
+      '  <button type="button" id="__fc_af_close__" style="border:none;background:transparent;color:#94a3b8;font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>',
+      '</div>',
+      '<div style="margin-bottom:10px;padding:8px;border-radius:10px;background:rgba(2,6,23,0.58);border:1px solid rgba(148,163,184,0.16);">',
+      '  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:10.5px;color:#94a3b8;">',
+      '    <span>' + (zh ? "车辆帧时间轴 (实时)" : "Timeline của xe (Realtime)") + '</span>',
+      '    <div style="display:flex;gap:10px;align-items:center;">',
+      '      <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:2px;background:#10b981;display:inline-block;"></span>' + (zh ? "已有" : "Đã có") + '</span>',
+      '      <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:2px;background:#0ea5e9;display:inline-block;"></span>' + (zh ? "已选" : "Đã chọn") + '</span>',
+      '      <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:2px;background:#1e293b;border:1px solid #475569;display:inline-block;"></span>' + (zh ? "空帧" : "Trống") + '</span>',
+      '    </div>',
+      '  </div>',
+      '  <div id="__fc_af_timeline__" style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;">' + timelineCellsHtml + '</div>',
+      '</div>',
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding:8px 10px;border-radius:9px;background:rgba(2,6,23,0.45);border:1px solid rgba(148,163,184,0.14);">',
+      '  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:#e2e8f0;">',
+      '    <input type="checkbox" id="__fc_af_square__" ' + (prefs.keepSquare ? "checked" : "") + ' style="accent-color:#38bdf8;width:15px;height:15px;" />',
+      '    <span>' + (zh ? "保持与当前帧一致的方正角度与尺寸（防偏移弯曲）" : "Giữ khung vuông thẳng & kích thước theo frame gốc (chống cong)") + '</span>',
+      '  </label>',
+      '  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:#a7f3d0;">',
+      '    <input type="checkbox" id="__fc_af_ground__" ' + (prefs.autoGroundSnap !== false ? "checked" : "") + ' style="accent-color:#10b981;width:15px;height:15px;" />',
+      '    <span>' + (zh ? "切换到新生成帧时自动贴齐 LiDAR 地面（防悬空）" : "Tự hạ đáy bám sát mặt đất LiDAR khi lướt qua frame vừa tạo") + '</span>',
+      '  </label>',
+      '  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:#cbd5e1;">',
+      '    <input type="checkbox" id="__fc_af_overwrite__" ' + (prefs.overwriteExisting ? "checked" : "") + ' style="accent-color:#f59e0b;width:15px;height:15px;" />',
+      '    <span>' + (zh ? "覆盖已有标注框的帧" : "Ghi đè cả những frame đã có khung") + '</span>',
+      '  </label>',
+      '</div>',
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">',
+      '  <button type="button" id="__fc_af_undo__" style="' + (lastAutoCreatedBatch && lastAutoCreatedBatch.length ? "" : "visibility:hidden;") + 'padding:7px 11px;border-radius:8px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.15);color:#fde68a;font-size:11.5px;font-weight:700;cursor:pointer;">' + (zh ? "↩ 撤销上次" : "↩ Hoàn tác (" + (lastAutoCreatedBatch ? lastAutoCreatedBatch.length : 0) + ")") + '</button>',
+      '  <div style="display:flex;gap:8px;">',
+      '    <button type="button" id="__fc_af_cancel__" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(148,163,184,0.28);background:rgba(30,41,59,0.7);color:#cbd5e1;font-size:12px;font-weight:600;cursor:pointer;">' + (zh ? "取消 (Esc)" : "Đóng (Esc)") + '</button>',
+      '    <button type="button" id="__fc_af_run__" style="padding:7px 14px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0ea5e9);color:#fff;font-size:12px;font-weight:700;cursor:pointer;">' + (zh ? "生成 0 帧 (Enter)" : "Tạo 0 khung (Enter)") + '</button>',
+      '  </div>',
+      '</div>'
+    ].join("");
+
+    document.body.appendChild(modal);
+
+    var titleEl = modal.querySelector("#__fc_af_title__");
+    var subEl = modal.querySelector("#__fc_af_sub__");
+    var squareCb = modal.querySelector("#__fc_af_square__");
+    var groundCb = modal.querySelector("#__fc_af_ground__");
+    var overwriteCb = modal.querySelector("#__fc_af_overwrite__");
+    var runBtn = modal.querySelector("#__fc_af_run__");
+    var undoBtn = modal.querySelector("#__fc_af_undo__");
+    var cells = modal.querySelectorAll(".__fc_af_cell__");
+    // Do NOT pre-select any frames — user clicks cells directly on the realtime timeline
+    var selectedFrames = {};
+    var lastClickedCell = null;
+
+    function getSelectedFramesArray() {
+      return Object.keys(selectedFrames)
+        .map(Number)
+        .filter(function (f) { return selectedFrames[f] && Number.isFinite(f) && f !== curFrame; })
+        .sort(function (a, b) { return a - b; });
+    }
+
+    function renderTimelineCells() {
+      var selArr = getSelectedFramesArray();
+      for (var i = 0; i < cells.length; i++) {
+        var cell = cells[i];
+        var f = Number(cell.getAttribute("data-frame"));
+        var isCur = f === curFrame;
+        var isSel = Boolean(selectedFrames[f]);
+        var hasBox = Boolean(existingSet[f]);
+
+        if (isCur) {
+          cell.style.background = hasBox ? "#10b981" : "#334155";
+          cell.style.color = hasBox ? "#052e16" : "#f8fafc";
+          cell.style.border = "2px solid #f8fafc";
+          cell.style.boxShadow = "0 0 0 2px rgba(56,189,248,0.45)";
+        } else if (isSel) {
+          cell.style.background = hasBox ? "linear-gradient(135deg,#0ea5e9,#f59e0b)" : "#0ea5e9";
+          cell.style.color = "#ffffff";
+          cell.style.border = "1px solid #7dd3fc";
+          cell.style.boxShadow = "0 0 10px rgba(14,165,233,0.45)";
+        } else if (hasBox) {
+          cell.style.background = "rgba(16,185,129,0.28)";
+          cell.style.color = "#6ee7b7";
+          cell.style.border = "1px solid rgba(16,185,129,0.55)";
+          cell.style.boxShadow = "none";
+        } else {
+          cell.style.background = "rgba(30,41,59,0.65)";
+          cell.style.color = "#64748b";
+          cell.style.border = "1px solid rgba(71,85,105,0.45)";
+          cell.style.boxShadow = "none";
+        }
+      }
+      runBtn.textContent = zh
+        ? ("生成 " + selArr.length + " 帧 (Enter)")
+        : ("Tạo " + selArr.length + " khung (Enter)");
+      runBtn.style.opacity = selArr.length > 0 ? "1" : "0.55";
+    }
+
+    function syncRealtimeTimeline() {
+      if (!modal || !modal.isConnected) {
+        closeAutoFramesPopup();
+        return;
+      }
+      var liveLi = window.lidarInstances;
+      if (!liveLi || !liveLi.instancesTree) return;
+      var liveStore = findReduxStore();
+      var liveState = liveStore && liveStore.getState ? liveStore.getState().lidar : null;
+      var liveSelId = (liveState && liveState.selectedCube) || selId;
+      var liveCurFrame = typeof liveLi._currentFrame === "number" ? liveLi._currentFrame : curFrame;
+      var liveMap = liveLi.instancesTree[liveSelId] && liveLi.instancesTree[liveSelId].cubes;
+
+      if (liveSelId !== selId) {
+        selId = liveSelId;
+        selectedFrames = {};
+        lastClickedCell = null;
+      }
+      curFrame = liveCurFrame;
+      if (selectedFrames[curFrame]) delete selectedFrames[curFrame];
+
+      var nextExisting = {};
+      if (liveMap) {
+        for (var ef2 = 0; ef2 < totalFrames; ef2++) {
+          if (liveMap[ef2] && !liveMap[ef2].isEmpty) nextExisting[ef2] = true;
+        }
+      }
+      existingSet = nextExisting;
+
+      var liveCube = liveMap && (liveMap[curFrame] || Object.keys(liveMap).map(function (k) { return liveMap[k]; }).find(function (c) { return c && !c.isEmpty; }));
+      var liveDisplayId = liveCube && liveCube.number != null ? liveCube.number : selId;
+      if (titleEl) {
+        titleEl.textContent = zh ? ("自动生成后续帧 · ID #" + liveDisplayId) : ("Tự tạo khung hàng loạt · ID #" + liveDisplayId);
+      }
+      if (subEl) {
+        subEl.textContent = zh
+          ? ("当前第 " + (curFrame + 1) + " / " + totalFrames + " 帧 · 点击下方帧号选择（Shift+点击选区间）")
+          : ("Đang ở Frame " + (curFrame + 1) + " / " + totalFrames + " · Click ô frame để chọn (Shift+Click chọn dải)");
+      }
+      if (undoBtn) {
+        undoBtn.style.visibility = (lastAutoCreatedBatch && lastAutoCreatedBatch.length) ? "visible" : "hidden";
+        undoBtn.textContent = zh
+          ? "↩ 撤销上次"
+          : ("↩ Hoàn tác (" + (lastAutoCreatedBatch ? lastAutoCreatedBatch.length : 0) + ")");
+      }
+      renderTimelineCells();
+    }
+
+    renderTimelineCells();
+    autoFramesModalSyncTimer = setInterval(syncRealtimeTimeline, 200);
+
+    for (var ci = 0; ci < cells.length; ci++) {
+      cells[ci].onclick = function (ev) {
+        var f = Number(this.getAttribute("data-frame"));
+        if (f === curFrame) return;
+        if (existingSet[f] && !overwriteCb.checked) {
+          overwriteCb.checked = true;
+        }
+        if (ev.shiftKey && lastClickedCell != null) {
+          var lo = Math.min(lastClickedCell, f);
+          var hi = Math.max(lastClickedCell, f);
+          for (var rf = lo; rf <= hi; rf++) {
+            if (rf === curFrame) continue;
+            if (existingSet[rf] && !overwriteCb.checked) continue;
+            selectedFrames[rf] = true;
+          }
+        } else {
+          if (selectedFrames[f]) delete selectedFrames[f];
+          else selectedFrames[f] = true;
+        }
+        lastClickedCell = f;
+        renderTimelineCells();
+      };
+    }
+
+    function submitPopup() {
+      var selArr = getSelectedFramesArray();
+      if (!selArr.length) {
+        showToast(zh ? "请先点击时间轴选择要生成的帧！" : "Hãy click chọn ít nhất 1 ô frame trên Timeline!", true);
+        return;
+      }
+      var nextPrefs = {
+        count: selArr.length,
+        direction: selArr[selArr.length - 1] >= curFrame ? 1 : -1,
+        keepSquare: Boolean(squareCb.checked),
+        overwriteExisting: Boolean(overwriteCb.checked),
+        autoGroundSnap: Boolean(groundCb.checked),
+        targetFrames: selArr
+      };
+      saveAutoFramesPrefs({
+        count: nextPrefs.count,
+        direction: nextPrefs.direction,
+        keepSquare: nextPrefs.keepSquare,
+        overwriteExisting: nextPrefs.overwriteExisting,
+        autoGroundSnap: nextPrefs.autoGroundSnap
+      });
+      closeAutoFramesPopup();
+      executeAutoCreateFrames(nextPrefs);
+    }
+
+    modal.querySelector("#__fc_af_close__").onclick = closeAutoFramesPopup;
+    modal.querySelector("#__fc_af_cancel__").onclick = closeAutoFramesPopup;
+    modal.querySelector("#__fc_af_run__").onclick = submitPopup;
+    modal.querySelector("#__fc_af_undo__").onclick = function () {
+      undoLastAutoCreatedBatch();
+      syncRealtimeTimeline();
+    };
+
+    modal.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAutoFramesPopup();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        submitPopup();
+      }
+    });
+
+    setTimeout(function () {
+      try { modal.focus(); } catch (e) {}
+    }, 10);
+  }
+
   window.addEventListener("keydown", function (ev) {
     if (!ev || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (isEditableTarget(ev.target)) return;
+    var isShiftTab = Boolean(ev.shiftKey) && (ev.code === "Tab" || ev.key === "Tab");
+    if (!isShiftTab && isEditableTarget(ev.target)) return;
 
     var ds = document.documentElement ? document.documentElement.dataset : null;
+    var isPlainZ = !ev.shiftKey && (ev.code === "KeyZ" || String(ev.key || "").toLowerCase() === "z");
+    if (isPlainZ && window.lidarInstances && ds && ds.fcLicensed === "1") {
+      if (tryUndoLastSnap()) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      }
+      return;
+    }
     var isToggleNbMode = Boolean(ev.shiftKey) && (ev.code === "Backquote" || ev.key === "~" || ev.key === "`");
     var snapFrontKey = normalizeHotkey(ds && ds.fcSnapFrontKey, "b");
     var snapBackKey = normalizeHotkey(ds && ds.fcSnapBackKey, "n");
     var isG = ev.code === "KeyG";
     var isM = ev.code === "KeyM" || String(ev.key || "").toLowerCase() === "m";
-    var isSnapFront = !isToggleNbMode && !isG && !isM && matchesHotkey(ev, snapFrontKey);
-    var isSnapBack = !isToggleNbMode && !isG && !isM && !isSnapFront && matchesHotkey(ev, snapBackKey);
-    if (!isToggleNbMode && !isG && !isM && !isSnapFront && !isSnapBack) return;
+    var isSnapFront = !isShiftTab && !isToggleNbMode && !isG && !isM && matchesHotkey(ev, snapFrontKey);
+    var isSnapBack = !isShiftTab && !isToggleNbMode && !isG && !isM && !isSnapFront && matchesHotkey(ev, snapBackKey);
+    if (!isShiftTab && !isToggleNbMode && !isG && !isM && !isSnapFront && !isSnapBack) return;
+    if (ev.repeat) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      return;
+    }
     if (!window.lidarInstances) return;
 
     if (!ds || ds.fcLicensed !== "1") {
@@ -894,7 +2238,9 @@
     ev.preventDefault();
     ev.stopPropagation();
     ev.stopImmediatePropagation();
-    if (isToggleNbMode) {
+    if (isShiftTab) {
+      toggleAutoFramesPopup();
+    } else if (isToggleNbMode) {
       toggleNbSnapMode();
     } else if (isG) {
       snapSelectedPair(!!ev.shiftKey);

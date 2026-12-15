@@ -250,6 +250,89 @@
     const btnLogin = document.getElementById("btnLogin");
     const btnUpdate = document.getElementById("btnUpdate");
     const btnChangelog = document.getElementById("btnChangelog");
+    const btnCamera = document.getElementById("btnCamera");
+    const btnIncognito = document.getElementById("btnIncognito");
+    const btnToggle = document.getElementById("btnToggle");
+    const incognitoBadge = document.getElementById("incognitoBadge");
+    const btnNewTab = document.getElementById("btnNewTab");
+
+    let currentUiLang = "vi";
+    let lastUpdaterData = null;
+    let lastTabPayload = null;
+    let lastNavState = null;
+
+    const TOOLBAR_TEXT = {
+      vi: {
+        backTitle: "Quay lại",
+        forwardTitle: "Tiến tới",
+        reloadTitle: "Tải lại",
+        incognito: "Ẩn danh",
+        readyUrl: 'Sẵn sàng — Bấm "Đăng nhập" để mở trang làm việc',
+        urlTitle: "Bấm vào để chọn và copy URL",
+        login: "Đăng nhập",
+        changelogTitle: "Xem có gì mới & kiểm tra cập nhật",
+        camera: "Camera",
+        cameraTitle: "Mở cửa sổ Camera Realtime (có thể kéo sang màn hình phụ)",
+        incognitoBtn: "Ẩn danh",
+        incognitoTitle: "Mở cửa sổ ẩn danh riêng để đăng nhập tài khoản/bài khác mà vẫn đủ tool",
+        togglePanel: "Ẩn/Hiện Panel",
+        newTab: "Tab mới",
+        closeTab: "Đóng tab",
+        downloadingPct: (p) => `Đang tải bản mới ${p}%`,
+        downloading: "Đang tải bản mới...",
+        downloaded: (v) => `Có bản mới v${v || ""}`,
+        loadError: (code, desc) => `Lỗi tải trang (${code}): ${desc}`
+      },
+      "zh-CN": {
+        backTitle: "后退",
+        forwardTitle: "前进",
+        reloadTitle: "刷新",
+        incognito: "隐身",
+        readyUrl: '就绪 — 点击“登录”打开工作页面',
+        urlTitle: "点击选中并复制链接",
+        login: "登录",
+        changelogTitle: "查看更新日志与检查更新",
+        camera: "相机",
+        cameraTitle: "打开实时相机窗口（可拖至副屏）",
+        incognitoBtn: "隐身",
+        incognitoTitle: "打开独立隐身窗口登录其他账号/任务，同时保留全部工具",
+        togglePanel: "显示/隐藏面板",
+        newTab: "新标签页",
+        closeTab: "关闭标签页",
+        downloadingPct: (p) => `正在下载新版本 ${p}%`,
+        downloading: "正在下载新版本...",
+        downloaded: (v) => `发现新版本 v${v || ""}`,
+        loadError: (code, desc) => `页面加载失败 (${code}): ${desc}`
+      }
+    };
+
+    function tBar() {
+      return TOOLBAR_TEXT[currentUiLang === "zh-CN" ? "zh-CN" : "vi"];
+    }
+
+    function applyToolbarLanguage(lang) {
+      currentUiLang = lang === "zh-CN" ? "zh-CN" : "vi";
+      document.documentElement.lang = currentUiLang;
+      const t = tBar();
+      btnBack.title = t.backTitle;
+      btnForward.title = t.forwardTitle;
+      btnReload.title = t.reloadTitle;
+      incognitoBadge.textContent = t.incognito;
+      urlText.title = t.urlTitle;
+      btnLogin.textContent = t.login;
+      btnChangelog.title = t.changelogTitle;
+      btnCamera.textContent = t.camera;
+      btnCamera.title = t.cameraTitle;
+      btnIncognito.textContent = t.incognitoBtn;
+      btnIncognito.title = t.incognitoTitle;
+      btnToggle.textContent = t.togglePanel;
+      btnNewTab.title = t.newTab;
+      if (!lastNavState || !lastNavState.url || lastNavState.url.startsWith("file://")) {
+        urlText.value = t.readyUrl;
+      }
+      if (lastTabPayload) renderTabList(lastTabPayload);
+      if (lastUpdaterData) renderUpdater(lastUpdaterData);
+    }
 
     let loadingSafetyTimer = null;
     function setLoadingState(isLoading) {
@@ -279,11 +362,12 @@
     btnUpdate.addEventListener("click", () => window.electronApp.openChangelog());
 
     const tabStrip = document.getElementById("tabStrip");
-    const btnNewTab = document.getElementById("btnNewTab");
     btnNewTab.addEventListener("click", () => window.electronApp.newTab());
 
     function renderTabList(payload) {
       if (!payload || !Array.isArray(payload.tabs)) return;
+      lastTabPayload = payload;
+      const t = tBar();
       Array.from(tabStrip.querySelectorAll(".tab-item")).forEach((n) => n.remove());
       for (const tab of payload.tabs) {
         const el = document.createElement("div");
@@ -298,7 +382,7 @@
         }
         const titleEl = document.createElement("span");
         titleEl.className = "tab-title";
-        titleEl.textContent = tab.title || "Tab mới";
+        titleEl.textContent = (tab.title === "Trang chủ" && currentUiLang === "zh-CN") ? "首页" : (tab.title || t.newTab);
         el.appendChild(titleEl);
 
         if (payload.tabs.length > 1) {
@@ -306,7 +390,7 @@
           closeBtn.type = "button";
           closeBtn.className = "tab-close";
           closeBtn.textContent = "×";
-          closeBtn.title = "Đóng tab";
+          closeBtn.title = t.closeTab;
           closeBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
             window.electronApp.closeTab(tab.id);
@@ -324,6 +408,7 @@
     });
 
     window.electronApp.onNavState((state) => {
+      lastNavState = state;
       btnBack.disabled = !state.canGoBack;
       btnForward.disabled = !state.canGoForward;
       if (typeof state.loading === "boolean") {
@@ -333,27 +418,35 @@
         urlText.value = state.url;
         btnLogin.hidden = true;
       } else {
-        urlText.value = 'Sẵn sàng — Bấm "Đăng nhập" để mở trang làm việc';
+        urlText.value = tBar().readyUrl;
         btnLogin.hidden = false;
       }
     });
     window.electronApp.onLoadError((err) => {
       setLoadingState(false);
-      urlText.value = "Lỗi tải trang (" + err.code + "): " + err.desc;
+      urlText.value = tBar().loadError(err.code, err.desc);
     });
     function renderUpdater(st) {
       if (!st) return;
+      lastUpdaterData = st;
+      const t = tBar();
       if (st.currentVersion) btnChangelog.textContent = "v" + st.currentVersion;
       if (st.state === "downloading") {
         btnUpdate.hidden = false;
-        btnUpdate.textContent = st.percent != null ? `Đang tải bản mới ${st.percent}%` : "Đang tải bản mới...";
+        btnUpdate.textContent = st.percent != null ? t.downloadingPct(st.percent) : t.downloading;
       } else if (st.state === "downloaded") {
         btnUpdate.hidden = false;
-        btnUpdate.textContent = `Có bản mới v${st.latestVersion || ""}`;
+        btnUpdate.textContent = t.downloaded(st.latestVersion);
       }
     }
     window.electronApp.onUpdaterStatus(renderUpdater);
     window.electronApp.getUpdaterInfo().then(renderUpdater);
+    if (window.electronApp.onUiLanguageChanged) {
+      window.electronApp.onUiLanguageChanged(applyToolbarLanguage);
+    }
+    if (window.electronApp.getUiLanguage) {
+      window.electronApp.getUiLanguage().then(applyToolbarLanguage).catch(() => {});
+    }
   </script>
 </body>
 </html>

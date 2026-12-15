@@ -216,7 +216,13 @@
 
   function isValidityLabelText_(text) {
     var t = normAutoValidText_(text);
-    return t.indexOf("是否有效") !== -1 || t.indexOf("hộp có hợp lệ") !== -1 || t.indexOf("hop co hop le") !== -1;
+    return (
+      t.indexOf("是否有效") !== -1 ||
+      t.indexOf("is it valid") !== -1 ||
+      t === "valid" ||
+      t.indexOf("hộp có hợp lệ") !== -1 ||
+      t.indexOf("hop co hop le") !== -1
+    );
   }
 
   function isInvalidBoxText_(text) {
@@ -456,6 +462,33 @@
     }
   }
   initLicenseSync_();
+
+  function applyUiLanguageDataset_(lang) {
+    try {
+      var val = lang === "zh-CN" ? "zh-CN" : "vi";
+      if (document.documentElement) {
+        document.documentElement.dataset.fcUiLanguage = val;
+      }
+    } catch (e) {}
+  }
+
+  function initUiLanguageSync_() {
+    var uiLangKey = (K && K.UI_LANGUAGE_KEY) || "frameCounterUiLanguage";
+    fcSafeStorageGet([uiLangKey], function (res) {
+      applyUiLanguageDataset_(res && res[uiLangKey]);
+    });
+    var onChanged = fcTryGetChromeStorageOnChanged();
+    if (onChanged && onChanged.addListener) {
+      try {
+        onChanged.addListener(function (changes) {
+          if (changes && changes[uiLangKey]) {
+            applyUiLanguageDataset_(changes[uiLangKey].newValue);
+          }
+        });
+      } catch (e) {}
+    }
+  }
+  initUiLanguageSync_();
 
   var state = {
     K: K,

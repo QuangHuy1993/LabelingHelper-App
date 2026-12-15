@@ -40,5 +40,8 @@ module.exports = {
 
   AUTH_LIST_ACCOUNTS: "auth:list-accounts",
   AUTH_SAVE_ACCOUNT: "auth:save-account",
-  AUTH_DELETE_ACCOUNT: "auth:delete-account"
+  AUTH_DELETE_ACCOUNT: "auth:delete-account",
+
+  UI_LANGUAGE_GET: "app:ui-language-get",
+  UI_LANGUAGE_CHANGED: "app:ui-language-changed"
 };

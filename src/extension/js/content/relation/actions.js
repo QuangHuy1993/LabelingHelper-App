@@ -23,22 +23,47 @@
     next();
   }
 
+  function pickRawAttrValue_(attrs, field) {
+    if (!attrs || typeof attrs !== "object") return undefined;
+    if (attrs[field] != null && String(attrs[field]).trim() !== "") return attrs[field];
+    var aliases = {
+      valid: ["是否有效 Is it valid", "is_valid"],
+      occlusion: ["遮挡率occlusion"],
+      motion: ["motion_state", "动静态属性motion_state"],
+      cipo: ["CIPO"],
+      city: ["subname", "市政车辆分类subname"],
+      cargo: ["with_cargo", "载货属性with_cargo"],
+      trailed: ["是否被拖trailed"],
+      jira: ["jira_key_obj", "关键目标jira_key_obj"]
+    };
+    var list = aliases[field] || [];
+    for (var i = 0; i < list.length; i++) {
+      var av = attrs[list[i]];
+      if (av != null && String(av).trim() !== "") return av;
+    }
+    var keys = Object.keys(attrs);
+    for (var k = 0; k < keys.length; k++) {
+      var key = keys[k];
+      var lKey = String(key).toLowerCase();
+      var val = attrs[key];
+      if (val == null || String(val).trim() === "") continue;
+      if (field === "valid" && (lKey.indexOf("valid") !== -1 || key.indexOf("是否有效") !== -1)) return val;
+      if (field === "occlusion" && (lKey.indexOf("occlud") !== -1 || key.indexOf("遮挡") !== -1)) return val;
+      if (field === "motion" && (lKey.indexOf("motion") !== -1 || key.indexOf("动静态") !== -1)) return val;
+      if (field === "cipo" && lKey.indexOf("cipo") !== -1) return val;
+      if (field === "city" && (lKey.indexOf("city") !== -1 || lKey.indexOf("subname") !== -1 || key.indexOf("市政") !== -1)) return val;
+      if (field === "cargo" && (lKey.indexOf("cargo") !== -1 || lKey.indexOf("load") !== -1 || key.indexOf("载货") !== -1)) return val;
+      if (field === "trailed" && (lKey.indexOf("trail") !== -1 || lKey.indexOf("tow") !== -1 || key.indexOf("被拖") !== -1)) return val;
+      if (field === "jira" && (lKey.indexOf("jira") !== -1 || key.indexOf("关键") !== -1)) return val;
+    }
+    return undefined;
+  }
+
   function resolveSyncFieldValue_(attrs, field, mapCipoOneToThree) {
     if (!attrs || typeof attrs !== "object") return "";
-    var val = attrs[field];
-    if (field === "motion" && (val == null || val === "")) {
-      val = attrs.motion_state || attrs.motion;
-    } else if (field === "cipo" && (val == null || val === "")) {
-      val = attrs.CIPO || attrs.cipo;
-    } else if (field === "jira" && (val == null || val === "")) {
-      val = attrs.jira_key_obj || attrs.jira;
-    } else if (field === "city") {
-      if (val == null || String(val).trim() === "") {
-        val = attrs.subname;
-      }
-      if (val == null || String(val).trim() === "") {
-        val = "None";
-      }
+    var val = pickRawAttrValue_(attrs, field);
+    if (field === "city" && (val == null || String(val).trim() === "")) {
+      val = "None";
     }
 
     if (field === "cipo") {
@@ -57,6 +82,17 @@
           val = "";
         }
       }
+    } else if (field === "motion" && val != null && val !== "") {
+      var mLow = String(val).trim().toLowerCase();
+      if (mLow.indexOf("moving") !== -1 || mLow.indexOf("dynamic") !== -1 || mLow.indexOf("运动") !== -1) {
+        val = "moving";
+      } else if (mLow.indexOf("parked") !== -1 || mLow.indexOf("static") !== -1 || mLow.indexOf("静止") !== -1) {
+        val = "parked";
+      }
+    } else if (field === "valid" && val != null && val !== "") {
+      val = R.normBool(val) === "true" ? "yes" : "no";
+    } else if (field === "cargo" && val != null && val !== "") {
+      val = R.normBool(val) === "true" ? "yes" : "no";
     } else if (field === "jira") {
       val = R.normBool(val) === "true" ? "True" : "False";
     } else if (field === "trailed") {

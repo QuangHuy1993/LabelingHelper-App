@@ -31,8 +31,102 @@
     "Xóa xe — all frames": "删除车辆 — 全部帧",
     "Tiết kiệm CPU — ẩn khối Manifest, giảm tần suất kiểm tra": "节省 CPU — 隐藏 Manifest 检查并降低轮询频率",
     "Đang bật tiết kiệm: khối kiểm tra Manifest đã ẩn; phím tắt và kiểm tra quan hệ trên trang vẫn hoạt động bình thường.": "省电模式已开启：Manifest 检查已隐藏；页面快捷键与关系检查仍正常运行。",
-    "Trạng thái kết nối tab": "标签页连接状态"
+    "Trạng thái kết nối tab": "标签页连接状态",
+    "Đang kiểm tra…": "检查中…",
+    "Thao tác nhanh": "快捷操作",
+    "Làm mới trạng thái tab công cụ": "刷新工具标签页状态",
+    "Ping lại tab công cụ đang mở": "重新检测已打开的工具标签页",
+    "Đã có bản mới": "发现新版本",
+    "Tải bản cập nhật (.zip)": "下载更新包 (.zip)",
+    "Bản quyền & Kích hoạt": "授权与激活",
+    "Bản quyền (Gmail + Key)": "授权许可 (Gmail + Key)",
+    "Chưa kích hoạt": "未激活",
+    "Đang hoạt động": "已激活",
+    "Nhập Tên, Gmail và License Key để mở khóa công cụ.": "请输入姓名、Gmail 和授权密钥以解锁工具。",
+    "Họ & Tên": "姓名",
+    "Gmail kích hoạt": "激活 Gmail",
+    "License Key": "授权密钥 (License Key)",
+    "Kích hoạt bản quyền": "激活授权",
+    "Kiểm tra ngay": "立即验证",
+    "Đổi Key": "更换密钥",
+    "Đếm khung": "帧数统计",
+    "Cài đặt": "设置",
+    "Tài khoản": "账号",
+    "Ngày làm việc": "工作日期",
+    "Tải báo cáo": "导出报告",
+    "Sản lượng trong ngày": "当日产量",
+    "● Tự động lưu": "● 自动保存",
+    "Tổng trong ngày": "当日汇总",
+    "Công việc đang làm": "当前任务",
+    "Tên công việc (Jobname)": "任务名称 (Jobname)",
+    "Nhập tên khi bắt đầu công việc": "开始任务时输入名称",
+    "Dự án": "项目",
+    "Loại công việc": "任务类型",
+    "Làm mới": "新标注",
+    "Sửa lại": "返修",
+    "Số liệu đang mở": "当前数据包",
+    "Chưa chọn": "未选择",
+    "Số khung của số liệu": "数据包总帧数",
+    "↻ Lấy danh sách vật thể": "↻ 获取目标列表",
+    "Mở công cụ làm việc, rồi bấm Lấy danh sách vật thể.": "打开标注工具后，点击“获取目标列表”。",
+    "Chọn vật thể đã làm": "选择已完成目标",
+    "Chọn tất cả": "全选",
+    "Tìm số ID": "搜索 ID",
+    "Chưa có danh sách vật thể": "暂无目标列表",
+    "Tính kết quả": "计算结果",
+    "Dừng": "停止",
+    "Reset số liệu này": "重置当前数据",
+    "Tích những vật thể đã làm xong rồi bấm tính. Kết quả sẽ tự lưu.": "勾选已完成的目标后点击计算，结果将自动保存。",
+    "Kết quả của số liệu đang làm": "当前数据统计结果",
+    "Chưa chọn số liệu. Kết quả đã lưu vẫn ở bên dưới.": "尚未选择数据包，已保存结果见下方。",
+    "Tùy chọn": "高级选项",
+    "Tính lại các vật thể đã lưu": "重新计算已保存目标",
+    "Chỉ bật khi bạn đã thay đổi dữ liệu và cần cập nhật kết quả.": "仅在修改数据并需要更新结果时开启。",
+    "Nhớ lựa chọn": "记住选择",
+    "Mở tệp dữ liệu": "打开本地数据文件",
+    "Dùng khi không đọc trực tiếp được. Chọn tệp của đúng số liệu đang làm. Tệp này không tự cập nhật các thay đổi trên công cụ.": "无法直接读取时使用，请选择当前数据对应的文件（不会自动同步页面后续修改）。",
+    "Kết quả đã lưu": "已保存结果",
+    "Từng công việc và số liệu được hiển thị riêng. Tính lại không cộng trùng lượt làm.": "每个任务和数据包单独显示，重新计算不会重复累计。",
+    "Lưu bản dự phòng / Chuyển máy": "备份 / 迁移数据",
+    "Kết quả tự lưu trên trình duyệt này. Tải bản dự phòng để giữ lại hoặc chuyển sang máy khác.": "结果已自动保存在本地，下载备份可用于保留或迁移到其他设备。",
+    "Tải bản dự phòng": "下载备份",
+    "Mở bản dự phòng": "导入备份",
+    "Bấm phím thường = 1 frame · giữ Shift = all frames.": "单按快捷键 = 当前帧 · 按住 Shift = 全部帧。",
+    "Kéo sát Đầu / Trái": "贴齐车头 / 左侧",
+    "Kéo sát Đuôi / Phải": "贴齐车尾 / 右侧",
+    "Quản lý tài khoản Appen đã lưu": "管理已保存的 Appen 账号",
+    "Tài khoản Appen đã lưu": "已保存的 Appen 账号",
+    "Tên đăng nhập / Email Appen": "Appen 用户名 / 邮箱",
+    "Mật khẩu": "密码",
+    "Hiện / Ẩn mật khẩu": "显示 / 隐藏密码",
+    "Lưu tài khoản": "保存账号",
+    "Tìm tên tài khoản...": "搜索账号名称...",
+    "‹ Trước": "‹ 上一页",
+    "Sau ›": "下一页 ›",
+    "Xóa": "删除",
+    "Điền": "填入",
+    "Chưa lưu tài khoản nào.": "尚未保存任何账号。",
+    "Không tìm thấy tài khoản phù hợp.": "未找到匹配的账号。",
+    "Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu.": "请输入完整的用户名和密码。",
+    "Đã lưu tài khoản.": "账号已保存。",
+    "Đã cập nhật tài khoản.": "账号已更新。",
+    "Hết hạn": "已过期",
+    "Đang kích hoạt...": "正在激活...",
+    "Đang kiểm tra...": "正在验证..."
   };
+
+  var zhPatterns = [
+    [/^Trang\s+(\d+)\s*\/\s*(\d+)$/, "第 $1 / $2 页"],
+    [/^Đã chọn\s+(\d+)\s*\/\s*(\d+)\s*vật thể$/, "已选择 $1 / $2 个目标"],
+    [/^Đang quét\s+(\d+)\s*\/\s*(\d+)\s*vật thể.*$/, "正在扫描 $1 / $2 个目标..."],
+    [/^Hết hạn:\s*(.+)$/, "到期时间：$1"],
+    [/^Còn\s+(\d+)\s+ngày$/, "剩余 $1 天"],
+    [/^Chủ sở hữu:\s*(.+)$/, "所有者：$1"],
+    [/^Email:\s*(.+)$/, "邮箱：$1"],
+    [/^Gói:\s*(.+)$/, "套餐：$1"],
+    [/^Hợp lệ:\s*(\d+)/, "有效：$1"],
+    [/^Không hợp lệ:\s*(\d+)/, "无效：$1"]
+  ];
 
   function translateText(text) {
     if (currentLang !== "zh-CN") return text;
@@ -40,6 +134,12 @@
     var trimmed = s.trim();
     if (!trimmed) return s;
     if (zh[trimmed]) return s.replace(trimmed, zh[trimmed]);
+    for (var i = 0; i < zhPatterns.length; i++) {
+      var rule = zhPatterns[i];
+      if (rule[0].test(trimmed)) {
+        return s.replace(trimmed, trimmed.replace(rule[0], rule[1]));
+      }
+    }
     return s;
   }
 

@@ -16,7 +16,17 @@
             <p class="popup__subtitle" id="fcAppSubtitle">Phím tắt &amp; kiểm tra quan hệ</p>
           </div>
         </div>
-        <div class="popup__header-actions" role="toolbar" aria-label="Thao tác nhanh">
+        <div class="popup__header-actions" role="toolbar" aria-label="Thao tác nhanh" style="display:flex;align-items:center;gap:6px;">
+          <select
+            id="hdrUiLanguage"
+            data-ui-language-select
+            aria-label="Ngôn ngữ giao diện"
+            title="Ngôn ngữ giao diện"
+            style="height:28px;padding:0 6px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:11px;font-weight:600;cursor:pointer;"
+          >
+            <option value="vi">VI</option>
+            <option value="zh-CN">中文</option>
+          </select>
           <button
             type="button"
             class="popup__settings-btn"

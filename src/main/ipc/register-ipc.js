@@ -42,6 +42,11 @@ function registerIpc({
   ipcMain.handle(CH.AUTH_SAVE_ACCOUNT, (_e, payload) => credentialsService.saveAccount(payload));
   ipcMain.handle(CH.AUTH_DELETE_ACCOUNT, (_e, username) => credentialsService.deleteAccount(username));
 
+  ipcMain.handle(CH.UI_LANGUAGE_GET, () => {
+    const res = store.get("frameCounterUiLanguage");
+    return res && res.frameCounterUiLanguage === "zh-CN" ? "zh-CN" : "vi";
+  });
+
   ipcMain.handle(CH.STORE_GET, (_e, keys) => store.get(keys));
   ipcMain.handle(CH.STORE_SET, (_e, items) => {
     store.set(items);

@@ -9,6 +9,7 @@ const EXT_ROOT = path.join(__dirname, "../../extension");
 const PAGE_SCRIPTS = [
   "js/content/main-world-hotkeys.js",
   "js/content/main-world-extractor.js",
+  "js/core/flank-align.js",
   "js/content/main-world-snap.js",
   "js/content/main-world-camera-bridge.js",
   "js/content/login-autofill.js",

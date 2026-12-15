@@ -147,7 +147,17 @@
 
   function normBool(val) {
     var s = String(val == null ? "" : val).trim().toLowerCase();
-    if (s === "true" || s === "yes" || s === "có" || s === "是" || s === "1") {
+    if (
+      s === "true" ||
+      s === "yes" ||
+      s === "có" ||
+      s === "是" ||
+      s === "1" ||
+      s === "是yes" ||
+      s === "有效框yes" ||
+      (/\byes\b/.test(s) && s.indexOf("no") === -1 && s.indexOf("否") === -1 && s.indexOf("无效") === -1) ||
+      (s.indexOf("是") !== -1 && s.indexOf("否") === -1 && s.indexOf("是否") === -1)
+    ) {
       return "true";
     }
     return "false";
